@@ -34,6 +34,7 @@ public final class SearchableFields {
 
     private static boolean isListed(final Class<?> entity, final String field) {
         final Searchable searchable = entity.getAnnotation(Searchable.class);
-        return searchable == null || ALWAYS_ALLOWED.contains(field) || Arrays.asList(searchable.value()).contains(field);
+        return ALWAYS_ALLOWED.contains(field)
+                || searchable != null && Arrays.asList(searchable.value()).contains(field);
     }
 }

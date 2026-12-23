@@ -10,7 +10,7 @@ import java.lang.annotation.Target;
 /**
  * Campos da entidade que a API aceita no filtro ({@code ?search=}) e na ordenacao ({@code ?sort=}); qualquer outro
  * responde 400. {@code id} e {@code active} valem sempre. Caminho em relacionamento e' escrito inteiro, como o
- * cliente envia (ex.: {@code "department.name"}). Sem a anotacao, todos os campos sao aceitos. Campo de senha e'
+ * cliente envia (ex.: {@code "department.name"}). Sem a anotacao, so' {@code id} e {@code active} sao aceitos. Campo de senha e'
  * recusado em qualquer caso (ver {@link SearchableFields}).
  */
 @Documented

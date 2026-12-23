@@ -97,10 +97,14 @@ class SearchableFieldsWebTest extends IntegrationTest {
     }
 
     @Test
-    void entityWithoutListKeepsWorking() throws Exception {
-        final String name = newWidget();
+    void entityWithoutListAcceptsOnlyIdAndActive() throws Exception {
+        newWidget();
 
-        assertEquals(1, total("/accounts", "name==" + name + ";clientId==42"));
-        doGet(token(1L, 42L, admin), "/accounts?sort=name,desc").andExpect(status().isOk());
+        rejected("/accounts", "search", "name==a");
+        rejected("/accounts", "search", "clientId==42");
+        rejected("/accounts", "sort", "name,desc");
+        total("/accounts", "id>0;active==true");
+        for (final String sort : new String[] { "id", "active" })
+            doGet(token(1L, 42L, admin), "/accounts?sort=" + sort).andExpect(status().isOk());
     }
 }

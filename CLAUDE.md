@@ -111,8 +111,8 @@ public class User extends ClientBaseId { ... }
 - `id` e `active` (do nível da entidade) valem sempre: não precisam ser listados. Cobrem o `sort=id` padrão, o `active==true` injetado e o filtro "Situation".
 - Caminho em relacionamento ou coleção vai inteiro (`client.id`, `planProducts.product.name`); listar `client` não libera `client.id`. `clientId` também precisa ser listado, se a tela usar.
 - Todo campo usado pela tela em filtro, coluna ordenável, autocomplete ou `@PageableDefault(sort = ...)` tem que estar na lista.
-- Qualquer seletor com `password` no nome, em qualquer trecho do caminho, é recusado mesmo que listado e em entidade sem lista.
-- Sem a anotação, os demais campos continuam livres.
+- Qualquer seletor com `password` no nome, em qualquer trecho do caminho, é recusado mesmo que listado.
+- **Fechado por padrão:** entidade sem a anotação só aceita `id` e `active`. Entidade nova com tela de lista precisa declarar os campos.
 - Não vale para o `GET /unique`, que tem a própria lista (`getUniqueRules()`), nem para `?listaID=`.
 - Quem aplica é o CRUD genérico. Endpoint próprio que receba `Pageable` do cliente chama `SearchableFields.checkSort(Entidade.class, page)` (`BooleanBuilderParse.parse` já confere o filtro).
 
