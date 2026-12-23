@@ -132,6 +132,10 @@ O segredo (`app.jwt.secret` = `${JWT_SECRET}`, sem valor padrão nos serviços) 
 
 Os JWT levam a claim `tokenType` (`access` ou `refresh`). O `JwtAuthenticationFilter` só autentica token de acesso com `role`; o resto vira 401. Quem renova usa `JwtService.parseRefreshToken` (recusa token de acesso); `parseAndValidate` só confere assinatura e validade. Token sem a claim não vale.
 
+### Link de senha (`security/PasswordResetTokenService`)
+
+`generate(userId)` usa `app.jwt.password-reset-ttl`; `generate(userId, Duration ttl)` define a validade (link de boas-vindas). `resolve` e `consume` são separados e o consumidor chama `consume` depois de trocar a senha. Um token novo não invalida os anteriores do mesmo usuário.
+
 ### Department scope (`security/DepartmentScope`)
 
 `JwtAuthenticationFilter` also reads the optional claims `departmentId` and `managedDepartments` (emitted by java-test) into `CurrentUserHolder` (`getDepartmentId()`, `getManagedDepartmentIds()`). `DepartmentScope` answers the manager questions every service asks: `managesAll()` (role `CLIENT_ADMIN`), `isManager()` (all or at least one department), `manages(departmentId)`, `managesAny(ids)`, `managedDepartmentIds()`. Who belongs to which department each service knows from its own user replica. Values last until the next token refresh.
