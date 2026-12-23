@@ -107,6 +107,10 @@ Domain-level exceptions extend `BusinessException` (`BadRequestException`, `Conf
 
 `EnumErrorMessage` resolves messages from `error-messages.properties` (English, default) using the current request's `Locale` via `LocaleContextHolder`. A `pt_BR` translation already exists (`error-messages_pt_BR.properties`); add further locales the same way. Deliberately uses `ResourceBundle.Control.getNoFallbackControl` so an unmapped locale falls back to the bundle's own default (English) rather than the JVM's default locale — otherwise a JVM running with a pt_BR system locale would silently return Portuguese messages to every request regardless of the request's actual `Accept-Language`.
 
+### Tipo do token (`security/JwtService`)
+
+Os JWT levam a claim `tokenType` (`access` ou `refresh`). O `JwtAuthenticationFilter` só autentica token de acesso com `role`; o resto vira 401. Quem renova usa `JwtService.parseRefreshToken` (recusa token de acesso); `parseAndValidate` só confere assinatura e validade. Token sem a claim não vale.
+
 ### Department scope (`security/DepartmentScope`)
 
 `JwtAuthenticationFilter` also reads the optional claims `departmentId` and `managedDepartments` (emitted by java-test) into `CurrentUserHolder` (`getDepartmentId()`, `getManagedDepartmentIds()`). `DepartmentScope` answers the manager questions every service asks: `managesAll()` (role `CLIENT_ADMIN`), `isManager()` (all or at least one department), `manages(departmentId)`, `managesAny(ids)`, `managedDepartmentIds()`. Who belongs to which department each service knows from its own user replica. Values last until the next token refresh.

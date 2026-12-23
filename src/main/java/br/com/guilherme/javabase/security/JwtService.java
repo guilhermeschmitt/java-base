@@ -11,6 +11,7 @@ import java.util.UUID;
 import javax.crypto.SecretKey;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -23,6 +24,10 @@ import io.jsonwebtoken.security.Keys;
  * deve sempre conferir o usuario de novo no banco antes de emitir um par novo (rejeita usuario
  * inativo/removido mesmo com um refresh token ainda "valido").
  *
+ * <p>A claim {@code tokenType} diz para que o token serve: o filtro so' autentica um de acesso
+ * ({@link #isAccessToken}) e a renovacao so' aceita um de refresh ({@link #parseRefreshToken}). Token sem a
+ * claim (emitido antes dela) nao vale para nenhum dos dois.
+ *
  * <p>Generico de proposito - nao conhece a entidade {@code User} (ou equivalente) do projeto
  * consumidor, so' os dados primitivos necessarios pro token.
  */
@@ -30,6 +35,9 @@ public class JwtService {
 
     private static final String CLAIM_CLIENT_ID = "clientId";
     private static final String CLAIM_ROLE = "role";
+    private static final String CLAIM_TOKEN_TYPE = "tokenType";
+    private static final String TYPE_ACCESS = "access";
+    private static final String TYPE_REFRESH = "refresh";
     // Opcionais, emitidos pelo java-test (extraClaims): departamento da pessoa e os que ela gere.
     private static final String CLAIM_DEPARTMENT_ID = "departmentId";
     private static final String CLAIM_MANAGED_DEPARTMENTS = "managedDepartments";
@@ -48,7 +56,7 @@ public class JwtService {
 
     /**
      * Mesmo access token, com claims extras do projeto consumidor (ex.: os produtos que o usuario acessa, no
-     * java-test). Nao sobrescrevem as do proprio token (sub/jti/clientId/role/iat/exp) - essas sao aplicadas
+     * java-test). Nao sobrescrevem as do proprio token (sub/jti/clientId/role/tokenType/iat/exp) - essas sao aplicadas
      * depois. Ficam no payload, que qualquer um le (base64): nada sigiloso aqui, e o tamanho do token cresce com
      * elas.
      */
@@ -64,6 +72,7 @@ public class JwtService {
                 .subject(String.valueOf(userId))
                 .claim(CLAIM_CLIENT_ID, clientId)
                 .claim(CLAIM_ROLE, role)
+                .claim(CLAIM_TOKEN_TYPE, TYPE_ACCESS)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
                 .signWith(key)
@@ -80,6 +89,7 @@ public class JwtService {
         final String token = Jwts.builder()
                 .id(jti)
                 .subject(String.valueOf(userId))
+                .claim(CLAIM_TOKEN_TYPE, TYPE_REFRESH)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
                 .signWith(key)
@@ -96,6 +106,18 @@ public class JwtService {
     public Claims parseAndValidate(final String token) {
         final Jws<Claims> jws = Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
         return jws.getPayload();
+    }
+
+    /** Como {@link #parseAndValidate}, recusando o que nao for um refresh token. */
+    public Claims parseRefreshToken(final String token) {
+        final Claims claims = parseAndValidate(token);
+        if (!TYPE_REFRESH.equals(claims.get(CLAIM_TOKEN_TYPE)))
+            throw new JwtException("Not a refresh token");
+        return claims;
+    }
+
+    public boolean isAccessToken(final Claims claims) {
+        return TYPE_ACCESS.equals(claims.get(CLAIM_TOKEN_TYPE));
     }
 
     /**

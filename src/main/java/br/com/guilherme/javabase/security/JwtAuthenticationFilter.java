@@ -24,6 +24,9 @@ import jakarta.servlet.http.HttpServletResponse;
  * no filter chain) quanto {@link CurrentUserHolder} (pra {@code SecurityUtils} do java-base, usado
  * pelo isolamento multi-tenant e pela auditoria).
  *
+ * <p>So' um token de acesso com {@code role} autentica: refresh token no header, ou token sem {@code role}, e'
+ * tratado como invalido (um token assim nao tem cliente, e sem cliente o filtro de tenant fica desligado).
+ *
  * <p>Token ausente, invalido, expirado ou bloqueado simplesmente NAO autentica a requisicao (nunca
  * lanca excecao daqui) - quem decide se isso e' um problema e' a regra de autorizacao do filter
  * chain do projeto consumidor (rota publica segue normal; rota que exige autenticacao cai no
@@ -68,13 +71,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        final String role = jwtService.getRole(claims);
+        if (!jwtService.isAccessToken(claims) || role == null)
+            return;
+
         final String jti = claims.getId();
         if (blocklistService.isAccessTokenBlocked(jti))
             return;
 
         final Long userId = Long.valueOf(claims.getSubject());
         final Long clientId = jwtService.getClientId(claims);
-        final String role = jwtService.getRole(claims);
         final Instant expiresAt = claims.getExpiration().toInstant();
 
         CurrentUserHolder.set(new CurrentUserHolder.Context(userId, clientId, role, jti, expiresAt,
