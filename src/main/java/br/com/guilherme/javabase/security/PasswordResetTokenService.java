@@ -14,6 +14,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 public class PasswordResetTokenService {
 
     private static final String PREFIX = "auth:password-reset:";
+    /** Ultimo token emitido para cada usuario. */
+    private static final String USER_PREFIX = "auth:password-reset-user:";
 
     private final StringRedisTemplate redisTemplate;
     private final JwtProperties properties;
@@ -28,10 +30,17 @@ public class PasswordResetTokenService {
         return generate(userId, properties.getPasswordResetTtl());
     }
 
-    /** Token com validade propria (ex.: o link de boas-vindas, que dura dias). {@code ttl} positivo. */
+    /**
+     * Token com validade propria (ex.: o link de boas-vindas, que dura dias). {@code ttl} positivo. Os tokens emitidos
+     * antes para o mesmo usuario deixam de valer.
+     */
     public String generate(final Long userId, final Duration ttl) {
         final String token = UUID.randomUUID().toString();
         redisTemplate.opsForValue().set(PREFIX + token, String.valueOf(userId), ttl);
+        // SET ... GET e' atomico: de duas emissoes simultaneas, so' um token sobra.
+        final String previous = redisTemplate.opsForValue().setGet(USER_PREFIX + userId, token, ttl);
+        if (previous != null)
+            redisTemplate.delete(PREFIX + previous);
         return token;
     }
 
