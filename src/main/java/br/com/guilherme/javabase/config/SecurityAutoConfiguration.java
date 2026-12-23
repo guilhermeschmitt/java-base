@@ -12,6 +12,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 import tools.jackson.databind.ObjectMapper;
 
+import br.com.guilherme.javabase.exception.AccessDeniedAdvice;
 import br.com.guilherme.javabase.security.AccessGuard;
 import br.com.guilherme.javabase.security.CurrentUserHolder;
 import br.com.guilherme.javabase.security.JwtAuthenticationFilter;
@@ -20,7 +21,8 @@ import br.com.guilherme.javabase.security.JwtService;
 import br.com.guilherme.javabase.security.PasswordResetTokenService;
 import br.com.guilherme.javabase.security.RestAccessDeniedHandler;
 import br.com.guilherme.javabase.security.RestAuthenticationEntryPoint;
-import br.com.guilherme.javabase.security.RoleAccessGuard;
+import br.com.guilherme.javabase.security.PermissionAccessGuard;
+import br.com.guilherme.javabase.security.PermissionCheck;
 import br.com.guilherme.javabase.security.TokenBlocklistService;
 import br.com.guilherme.javabase.util.SecurityUtils;
 import jakarta.annotation.PostConstruct;
@@ -54,7 +56,19 @@ public class SecurityAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public AccessGuard accessGuard() {
-        return new RoleAccessGuard();
+        return new PermissionAccessGuard();
+    }
+
+    @Bean("permissions")
+    @ConditionalOnMissingBean(name = "permissions")
+    public PermissionCheck permissionCheck() {
+        return new PermissionCheck();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AccessDeniedAdvice accessDeniedAdvice() {
+        return new AccessDeniedAdvice();
     }
 
     @Bean

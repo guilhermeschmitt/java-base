@@ -2,6 +2,7 @@ package br.com.guilherme.javabase.security;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -86,8 +87,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         CurrentUserHolder.set(new CurrentUserHolder.Context(userId, clientId, role, jti, expiresAt,
                 jwtService.getDepartmentId(claims), jwtService.getManagedDepartmentIds(claims)));
 
-        final Authentication authentication = new UsernamePasswordAuthenticationToken(userId, null,
-                List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+        // O papel (ROLE_x) e as permissoes de API do token (READ_USER...), ver ApiPermissions.
+        final List<SimpleGrantedAuthority> authorities = new ArrayList<>();
+        authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+        ApiPermissions.expand(claims.get(ApiPermissions.CLAIM))
+                .forEach(permission -> authorities.add(new SimpleGrantedAuthority(permission)));
+
+        final Authentication authentication = new UsernamePasswordAuthenticationToken(userId, null, authorities);
         SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 }

@@ -138,6 +138,13 @@ Os JWT levam a claim `tokenType` (`access` ou `refresh`). O `JwtAuthenticationFi
 
 `generate(userId)` usa `app.jwt.password-reset-ttl`; `generate(userId, Duration ttl)` define a validade (link de boas-vindas). `resolve` e `consume` são separados e o consumidor chama `consume` depois de trocar a senha. Um token novo invalida os anteriores do mesmo usuário. `resolve` + `consume` não é atômico: duas trocas simultâneas com o mesmo token passam as duas.
 
+### Permissões por perfil (`security/`)
+
+A claim `permissions` do access token leva as permissões de API em forma curta, uma letra por verbo e uma entrada por recurso, `{ "USER": "CRUD", "DEPARTMENT": "O" }` (`O` = `READ_..._OPTIONS`; `ApiPermissions.group`; o emissor é o java-test) e o `JwtAuthenticationFilter` as transforma em authorities (`READ_USER`, `READ_DEPARTMENT_OPTIONS`). `ProfileRoles`: `CLIENT_ADMIN` e `CLIENT_USER` são limitados por elas; `ADMIN` e `USER` seguem só o papel.
+
+- **CRUD genérico** (`PermissionAccessGuard`, o `AccessGuard` padrão): o controller sobrescreve `getResourceCode()` (ex.: `"USER"`) e os papéis limitados passam a precisar de `READ_`/`CREATE_`/`UPDATE_`/`DELETE_<recurso>`, **além** da regra de `getAllowedRolesCore()`. Sem `getResourceCode()`, só o papel.
+- **Endpoint próprio**: `@PreAuthorize("@permissions.has('READ_X_OPTIONS')")`; outros papéis só passam se informados (`has('READ_X_OPTIONS', 'USER')`). Não usar `hasAuthority` direto, que barra os papéis sem permissões no token. A recusa vira 403 (`AccessDeniedAdvice`).
+
 ### Department scope (`security/DepartmentScope`)
 
 `JwtAuthenticationFilter` also reads the optional claims `departmentId` and `managedDepartments` (emitted by java-test) into `CurrentUserHolder` (`getDepartmentId()`, `getManagedDepartmentIds()`). `DepartmentScope` answers the manager questions every service asks: `managesAll()` (role `CLIENT_ADMIN`), `isManager()` (all or at least one department), `manages(departmentId)`, `managesAny(ids)`, `managedDepartmentIds()`. Who belongs to which department each service knows from its own user replica. Values last until the next token refresh.
