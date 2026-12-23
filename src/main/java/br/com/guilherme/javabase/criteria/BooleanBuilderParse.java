@@ -1,6 +1,7 @@
 package br.com.guilherme.javabase.criteria;
 
 import java.lang.reflect.Field;
+import java.time.DateTimeException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -280,7 +281,20 @@ public class BooleanBuilderParse {
         return null;
     }
 
+    /** Valor que nao e' data/hora, ou intervalo com um valor so', e' erro de quem chamou (400). */
     private static BooleanExpression processFilter(final SimpleExpression<?>  expression, final SearchOperation type, final List<String> list) {
+        // Numero aceita um valor so' no intervalo (vira "maior ou igual"); os outros tipos precisam dos dois.
+        if (type == SearchOperation.BETWEEN && list.size() < 2 && !(expression instanceof NumberExpression))
+            throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER,
+                    "=bt= requires two values");
+        try {
+            return toPredicate(expression, type, list);
+        } catch (final DateTimeException e) {
+            throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER, e.getMessage());
+        }
+    }
+
+    private static BooleanExpression toPredicate(final SimpleExpression<?>  expression, final SearchOperation type, final List<String> list) {
         if(expression instanceof StringPath)
             return ProcessFilter.string((StringPath) expression, type, list);
         else if(expression instanceof NumberExpression)

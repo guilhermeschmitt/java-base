@@ -6,6 +6,7 @@ import br.com.guilherme.javabase.dto.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -76,6 +77,18 @@ public class GlobalExceptionHandler {
             HttpServletRequest request) {
         return response(HttpStatus.BAD_REQUEST,
                 EnumErrorMessage.ERR_FIELD_NOT_FOUND.getMessage() + ": " + ex.getPropertyName(), request);
+    }
+
+    /**
+     * Restricao do banco violada no commit da transacao (um update so' descobre o valor duplicado ali, fora do
+     * {@code try} do service). Mesmo status do insert; o detalhe do banco fica no log.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex,
+            HttpServletRequest request) {
+        log.warn("Constraint violation on {} {}: {}", request.getMethod(), request.getRequestURI(),
+                ex.getMostSpecificCause().getMessage());
+        return response(HttpStatus.BAD_REQUEST, EnumErrorMessage.ERR_RECORD_DOES_NOT_ALLOW.getMessage(), request);
     }
 
     /** Corpo ausente ou que nao e' um JSON valido para o tipo esperado. */
