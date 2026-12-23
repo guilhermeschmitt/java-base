@@ -46,8 +46,19 @@ public class JwtService {
     private final JwtProperties properties;
 
     public JwtService(final JwtProperties properties) {
-        this.key = Keys.hmacShaKeyFor(properties.getSecret().getBytes(StandardCharsets.UTF_8));
+        this.key = Keys.hmacShaKeyFor(requireSecret(properties.getSecret()).getBytes(StandardCharsets.UTF_8));
         this.properties = properties;
+    }
+
+    /**
+     * Sem {@code JWT_SECRET} o servico nao sobe. Quando a variavel nao existe, o binder deixa o texto literal do
+     * {@code application.yml} na propriedade, por isso ele tambem conta como ausente.
+     */
+    private static String requireSecret(final String secret) {
+        if (secret == null || secret.isBlank() || "${JWT_SECRET}".equals(secret))
+            throw new IllegalStateException("JWT_SECRET ausente: defina a variável de ambiente JWT_SECRET "
+                    + "(propriedade app.jwt.secret), com no mínimo 32 bytes e o mesmo valor em todos os serviços.");
+        return secret;
     }
 
     public GeneratedToken generateAccessToken(final Long userId, final Long clientId, final String role) {

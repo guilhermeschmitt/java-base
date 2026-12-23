@@ -128,6 +128,8 @@ Domain-level exceptions extend `BusinessException` (`BadRequestException`, `Conf
 
 ### Tipo do token (`security/JwtService`)
 
+O segredo (`app.jwt.secret` = `${JWT_SECRET}`, sem valor padrão nos serviços) é obrigatório: nulo, vazio ou o texto literal `${JWT_SECRET}` derruba a inicialização com a mensagem "JWT_SECRET ausente".
+
 Os JWT levam a claim `tokenType` (`access` ou `refresh`). O `JwtAuthenticationFilter` só autentica token de acesso com `role`; o resto vira 401. Quem renova usa `JwtService.parseRefreshToken` (recusa token de acesso); `parseAndValidate` só confere assinatura e validade. Token sem a claim não vale.
 
 ### Department scope (`security/DepartmentScope`)
