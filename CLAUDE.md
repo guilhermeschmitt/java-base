@@ -12,15 +12,60 @@ It intentionally does **not** extend `spring-boot-starter-parent` (that's for ex
 
 ```bash
 mvn -o clean install -DskipTests   # build and install to local .m2 for java-test to consume
-mvn -o clean package                # compile + run tests
+mvn -o clean package                # compile + run tests (Docker ligado)
 mvn -o test -Dtest=ClassName#methodName   # run a single test
 ```
 
-Use `-o` (offline) once dependencies are already resolved locally — this has been the working pattern in this environment. There is no `src/test` yet; when adding tests, standard Maven Surefire conventions apply (no custom plugin config in `pom.xml`).
+Use `-o` (offline) once dependencies are already resolved locally — this has been the working pattern in this environment. Veja [Testes](#testes).
 
 After changing anything in `java-base`, **`mvn -o clean install -DskipTests` must be re-run** so `java-test`'s Docker build (which builds `java-base` from source in its own multi-stage Dockerfile) and any local Maven build of `java-test` pick up the change.
 
 QueryDSL Q-classes and Lombok are both annotation-processor generated at compile time (see `maven-compiler-plugin` config in `pom.xml`); a clean build regenerates them into `target/generated-sources`.
+
+## Testes
+
+JUnit 5, Surefire padrão: classes `*Test` (o sufixo `IT` não é executado). `mvn clean install` roda tudo e exige o Docker ligado; `-DskipTests` ainda compila os testes e gera o test-jar (o Dockerfile dos serviços passa por aí), `-Dmaven.test.skip=true` não gera e quebra o build de teste dos consumidores.
+
+- Unitário: sem Spring e sem container (ex.: `security/DepartmentScopeTest`).
+- Integração web: estende `test/IntegrationTest` (ex.: `web/JwtSecurityWebTest`, sobre a aplicação mínima `web/TestApplication`).
+
+### Suporte publicado para os consumidores (test-jar)
+
+O test-jar leva só o pacote `br.com.guilherme.javabase.test`:
+
+- `IntegrationTest`: `@SpringBootTest` + MockMvc (com os filtros de segurança e de cliente), containers, segredo JWT de teste e `app.storage.dir` em `target/`. Oferece `token(userId, clientId, role[, claims])`, `doGet`/`doPost`/`doPut`/`doDelete(token, url, ...)` (token null = anônimo) e `body(result)` (JSON).
+- `IntegrationContainers`: PostgreSQL 17, Redis 7 e RabbitMQ 4, um por JVM, cada um ligado só se a aplicação ler a propriedade dele.
+
+O banco é compartilhado por toda a execução e não é limpo: cada teste cria dados com valores únicos.
+
+Escopo `test` não é transitivo; o `pom.xml` do consumidor declara (versões vêm do `spring-boot-starter-parent`, menos a da `java-base`), além do `spring-boot-starter-test`:
+
+```xml
+<dependency>
+    <groupId>br.com.guilherme</groupId>
+    <artifactId>java-base</artifactId>
+    <version>${java-base.version}</version>
+    <type>test-jar</type>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-webmvc-test</artifactId>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>org.testcontainers</groupId>
+    <artifactId>testcontainers-postgresql</artifactId>
+    <scope>test</scope>
+</dependency>
+<dependency>
+    <groupId>org.testcontainers</groupId>
+    <artifactId>testcontainers-rabbitmq</artifactId>
+    <scope>test</scope>
+</dependency>
+```
+
+A aplicação precisa ter ao menos uma entidade `ClientBaseId`; sem nenhuma, o filtro `clientFilter` não existe e toda requisição com cliente logado responde 500.
 
 ## Architecture
 
