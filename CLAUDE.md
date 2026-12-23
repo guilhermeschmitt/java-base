@@ -24,6 +24,8 @@ QueryDSL Q-classes and Lombok are both annotation-processor generated at compile
 
 ## Testes
 
+O CI (`.github/workflows/ci.yml`) roda `mvn clean install` em `push` e `pull_request`. O CI dos serviços faz checkout deste repositório.
+
 JUnit 5, Surefire padrão: classes `*Test` (o sufixo `IT` não é executado). `mvn clean install` roda tudo e exige o Docker ligado; `-DskipTests` ainda compila os testes e gera o test-jar (o Dockerfile dos serviços passa por aí), `-Dmaven.test.skip=true` não gera e quebra o build de teste dos consumidores.
 
 - Unitário: sem Spring e sem container (ex.: `security/DepartmentScopeTest`).
