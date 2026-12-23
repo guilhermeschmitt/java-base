@@ -45,7 +45,8 @@ public enum EnumErrorMessage {
     ERR_INVALID_OR_EXPIRED_TOKEN("err.invalid.or.expired.token"),
     ERR_CURRENT_PASSWORD_INCORRECT("err.current.password.incorrect"),
     ERR_INSUFFICIENT_ROLE("err.insufficient.role"),
-    ERR_USER_ON_VACATION("err.user.on.vacation");
+    ERR_USER_ON_VACATION("err.user.on.vacation"),
+    ERR_UNEXPECTED("err.unexpected");
 
     private static final String BUNDLE_BASE_NAME = "br.com.guilherme.javabase.exception.error-messages";
     private static final Control NO_JVM_DEFAULT_FALLBACK = Control.getNoFallbackControl(Control.FORMAT_PROPERTIES);

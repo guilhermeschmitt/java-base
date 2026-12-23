@@ -4,8 +4,13 @@ import java.util.stream.Collectors;
 
 import br.com.guilherme.javabase.dto.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -20,6 +25,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException ex, HttpServletRequest request) {
@@ -63,10 +70,40 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
     }
 
+    /** {@code ?sort=} com um campo que a entidade nao tem. */
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ResponseEntity<ErrorResponse> handleUnknownProperty(PropertyReferenceException ex,
+            HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST,
+                EnumErrorMessage.ERR_FIELD_NOT_FOUND.getMessage() + ": " + ex.getPropertyName(), request);
+    }
+
+    /** Corpo ausente ou que nao e' um JSON valido para o tipo esperado. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadableBody(HttpMessageNotReadableException ex,
+            HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, EnumErrorMessage.ERR_INVALID_VALUE.getMessage() + ": request body",
+                request);
+    }
+
+    /**
+     * O que sobrar. As excecoes do proprio Spring MVC (rota inexistente, metodo ou Content-Type nao aceito,
+     * {@code ResponseStatusException}) trazem o status delas; o resto e' erro inesperado: vai para o log com a
+     * causa e o cliente recebe uma mensagem generica, sem detalhe interno.
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenericException(Exception ex, HttpServletRequest request) {
-        HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
+        if (ex instanceof org.springframework.web.ErrorResponse known && !known.getStatusCode().is5xxServerError())
+            return response(known.getStatusCode(), known.getBody().getDetail(), request);
+
+        log.error("Unexpected error on {} {}", request.getMethod(), request.getRequestURI(), ex);
+        return response(HttpStatus.INTERNAL_SERVER_ERROR, EnumErrorMessage.ERR_UNEXPECTED.getMessage(), request);
+    }
+
+    private static ResponseEntity<ErrorResponse> response(HttpStatusCode code, String message,
+            HttpServletRequest request) {
+        HttpStatus status = HttpStatus.valueOf(code.value());
         return ResponseEntity.status(status)
-                .body(ErrorResponse.of(status.value(), status.getReasonPhrase(), ex.getMessage(), request.getRequestURI()));
+                .body(ErrorResponse.of(status.value(), status.getReasonPhrase(), message, request.getRequestURI()));
     }
 }
