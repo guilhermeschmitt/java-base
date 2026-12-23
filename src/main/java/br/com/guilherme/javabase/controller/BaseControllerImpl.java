@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.EntityPath;
 
+import io.swagger.v3.oas.annotations.Parameter;
+
 import br.com.guilherme.javabase.converter.BaseConverterDto;
 import br.com.guilherme.javabase.dispatcher.BaseControllerDispatcher;
 import br.com.guilherme.javabase.dispatcher.BaseControllerDispatcherImpl;
@@ -77,7 +79,7 @@ public abstract class BaseControllerImpl<D extends BaseDto<I>, U extends BaseDto
     public ResponseEntity<Map<String, Boolean>> checkUnique(@RequestParam(value = "field") final String field,
             @RequestParam(value = "value") final String value,
             @RequestParam(value = "id", required = false) final I id,
-            @RequestParam final Map<String, String> params) {
+            @Parameter(hidden = true) @RequestParam final Map<String, String> params) {
         if (getUniqueRules().isEmpty())
             return ResponseUtil.notImplemented();
         checkAccess(ControllerMethodsCore.GETALL);

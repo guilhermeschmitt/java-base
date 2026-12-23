@@ -20,6 +20,7 @@
         <querydsl.version>5.1.0</querydsl.version>
         <rsql-parser.version>2.1.0</rsql-parser.version>
         <jjwt.version>0.12.6</jjwt.version>
+        <springdoc.version>3.1.1</springdoc.version>
     </properties>
 
     <!--
@@ -115,6 +116,20 @@
             <artifactId>spring-boot-starter-data-redis</artifactId>
         </dependency>
 
+        <!--
+            Health (liveness/readiness para o compose) e documentacao OpenAPI em todos os servicos. O que fica
+            exposto e' definido por ObservabilityDefaultsPostProcessor e PublicPaths.
+        -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>${springdoc.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
@@ -200,6 +215,8 @@
                 <version>3.13.0</version>
                 <configuration>
                     <release>${maven.compiler.release}</release>
+                    <!-- Nomes dos parametros no bytecode, para a documentacao da API (sem isso: arg0, arg3). -->
+                    <parameters>true</parameters>
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.projectlombok</groupId>

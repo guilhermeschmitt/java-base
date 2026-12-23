@@ -136,6 +136,15 @@ Os JWT levam a claim `tokenType` (`access` ou `refresh`). O `JwtAuthenticationFi
 
 `JwtAuthenticationFilter` also reads the optional claims `departmentId` and `managedDepartments` (emitted by java-test) into `CurrentUserHolder` (`getDepartmentId()`, `getManagedDepartmentIds()`). `DepartmentScope` answers the manager questions every service asks: `managesAll()` (role `CLIENT_ADMIN`), `isManager()` (all or at least one department), `manages(departmentId)`, `managesAny(ids)`, `managedDepartmentIds()`. Who belongs to which department each service knows from its own user replica. Values last until the next token refresh.
 
+### Health e documentação da API
+
+`spring-boot-starter-actuator` e springdoc-openapi (`springdoc-openapi-starter-webmvc-ui`) chegam transitivamente. Os padrões vêm de `config/ObservabilityDefaultsPostProcessor` (registrado em `META-INF/spring.factories`, porque o `application.yml` de uma biblioteca não vale para o consumidor), com a menor prioridade: o projeto pode sobrescrever.
+
+- Actuator: só `health`, sem detalhes, com `/actuator/health/liveness` e `/readiness`. O health inclui os indicadores das dependências do serviço (banco, Redis, RabbitMQ, SMTP): uma fora deixa `/actuator/health` em 503.
+- Documentação (`/v3/api-docs`, `/swagger-ui.html`): desligada; ligada com a variável `API_DOCS_ENABLED=true` (no docker, repassada no `environment` do compose).
+- Cada `SecurityConfig` libera as rotas, só para GET: `.requestMatchers(HttpMethod.GET, PublicPaths.GET).permitAll()` (`security/PublicPaths`), antes do `anyRequest()`.
+- A compilação usa `-parameters`; num consumidor com `spring-boot-starter-parent` isso já é o padrão. `Pageable` aparece como `page`/`size`/`sort` (`springdoc.default-flat-param-object`).
+
 ### File storage (`storage/`)
 
 Uploaded files (java-flow service attachments, java-front-desk panel media) go through `FileStorage`. The database of the consumer keeps only the metadata and the key returned by `store`.
