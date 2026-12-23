@@ -18,6 +18,7 @@ import org.springframework.util.CollectionUtils;
 import com.querydsl.core.types.EntityPath;
 
 import br.com.guilherme.javabase.converter.BaseConverterDto;
+import br.com.guilherme.javabase.criteria.SearchableFields;
 import br.com.guilherme.javabase.domain.BaseEntityInterface;
 import br.com.guilherme.javabase.domain.ClientBaseId;
 import br.com.guilherme.javabase.dto.BaseDto;
@@ -77,6 +78,7 @@ public class BaseControllerDispatcherImpl<D extends BaseDto<I>, U extends BaseDt
 
     @Override
     public ResponseEntity<Page<B>> getObjectList(final Pageable page, final String search) {
+        SearchableFields.checkSort(getEntityPath().getType(), page);
         final Page<E> pageItem = service.findAllPredicate(page, verifyCurrentFilter(search));
 
         return executeMethod(() -> {

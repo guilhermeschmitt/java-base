@@ -34,6 +34,7 @@ public enum EnumErrorMessage {
     ERR_ID_NOT_INFORMED("err.id.not.informed"),
     ERR_NOT_ALLOWED("err.not.allowed"),
     ERR_FIELD_NOT_FOUND("err.field.not.found"),
+    ERR_FIELD_NOT_ALLOWED("err.field.not.allowed"),
     ERR_INVALID_FILTER("err.invalid.filter"),
     ERR_FILTER_PROCESSING_FAILED("err.filter.processing.failed"),
     ERR_PARAMETER_BLANK("err.parameter.blank"),

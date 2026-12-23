@@ -97,6 +97,25 @@ Generic type parameters follow this shape everywhere: `<D (full response dto), U
 
 List endpoints accept a `search` query param parsed by `BooleanBuilderParse`/`ProcessFilter` (using `cz.jirutka.rsql:rsql-parser`) into a QueryDSL `BooleanBuilder` against the entity's generated `Q`-class. Supported operators are defined in `SearchOperation` (`==`, `!=`, `>=`, `>`, `<=`, `<`, `=lk=`, `=ctn=`, `=in=`, `=nin=`, `=bt=`, `=sw=`, `=ew=`), and nested-property paths (e.g. `client.id==3`) are supported via dot notation. The `active==true` filter described above is injected through this same parser.
 
+### Campos pesquisáveis e ordenáveis (`criteria/Searchable`)
+
+A entidade declara os campos aceitos em `?search=` e `?sort=`; o resto responde 400 (`ERR_FIELD_NOT_ALLOWED`):
+
+```java
+@Entity
+@Searchable({ "name", "email", "type", "department.id", "department.name" })
+public class User extends ClientBaseId { ... }
+```
+
+- Uma lista só, para filtro e ordenação. O nome é o que o cliente envia, igual caractere a caractere.
+- `id` e `active` (do nível da entidade) valem sempre: não precisam ser listados. Cobrem o `sort=id` padrão, o `active==true` injetado e o filtro "Situation".
+- Caminho em relacionamento ou coleção vai inteiro (`client.id`, `planProducts.product.name`); listar `client` não libera `client.id`. `clientId` também precisa ser listado, se a tela usar.
+- Todo campo usado pela tela em filtro, coluna ordenável, autocomplete ou `@PageableDefault(sort = ...)` tem que estar na lista.
+- Qualquer seletor com `password` no nome, em qualquer trecho do caminho, é recusado mesmo que listado e em entidade sem lista.
+- Sem a anotação, os demais campos continuam livres.
+- Não vale para o `GET /unique`, que tem a própria lista (`getUniqueRules()`), nem para `?listaID=`.
+- Quem aplica é o CRUD genérico. Endpoint próprio que receba `Pageable` do cliente chama `SearchableFields.checkSort(Entidade.class, page)` (`BooleanBuilderParse.parse` já confere o filtro).
+
 ### Exception handling
 
 `GlobalExceptionHandler` (a `@RestControllerAdvice`) is registered automatically in any consumer app via `WebExceptionHandlingAutoConfiguration` (Spring Boot auto-configuration, listed in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` — a consumer's own component-scan never reaches `br.com.guilherme.javabase` on its own, hence the explicit auto-configuration classes for `GlobalExceptionHandler` and `ExceptionDatabaseImpl`). It handles: any `BusinessException` subclass (status taken from `httpStatus()`), `MethodArgumentNotValidException` (Bean Validation failures → 400 with field-level messages), `MethodArgumentTypeMismatchException`/`MissingServletRequestParameterException` (a path/query param that doesn't convert — e.g. a value outside an enum — or a missing required one → 400, not 500), `AsyncRequestNotUsableException`/`AsyncRequestTimeoutException` (an async response - e.g. a Server-Sent Events stream - whose client left or timed out: 503 with no body, since the stream's `text/event-stream` Content-Type cannot carry the JSON `ErrorResponse`), and falls back to 500 for everything else.

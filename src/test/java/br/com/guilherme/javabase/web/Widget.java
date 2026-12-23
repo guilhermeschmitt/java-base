@@ -1,12 +1,24 @@
 package br.com.guilherme.javabase.web;
 
+import br.com.guilherme.javabase.criteria.Searchable;
 import br.com.guilherme.javabase.domain.ClientBaseId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ManyToOne;
+import lombok.Getter;
+import lombok.Setter;
 
-/**
- * So' existe para o Hibernate conhecer o filtro {@code clientFilter}, definido pelas entidades de cliente (sem
- * nenhuma, o interceptor falha). Nao e' consultada: nao ha' tabela.
- */
+/** Entidade com lista de campos pesquisaveis. */
+@Getter
+@Setter
 @Entity
-class Widget extends ClientBaseId {
+@Searchable({ "name", "owner.name", "owner.password" })
+public class Widget extends ClientBaseId {
+
+    private String name;
+
+    private String secretNote;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    private Account owner;
 }

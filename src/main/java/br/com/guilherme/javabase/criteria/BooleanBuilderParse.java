@@ -143,6 +143,7 @@ public class BooleanBuilderParse {
             return out;
         } else {
             final ComparisonNode comparisonNode = (ComparisonNode) node;
+            SearchableFields.check(entityPath.getType(), comparisonNode.getSelector());
             final SpecSearchCriteria spec = new SpecSearchCriteria(comparisonNode.getSelector(),
                     comparisonNode.getOperator().getSymbols(), comparisonNode.getArguments());
             return proccessItem(spec, entityPath);
