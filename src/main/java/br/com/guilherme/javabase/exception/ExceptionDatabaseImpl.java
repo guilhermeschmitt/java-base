@@ -1,5 +1,7 @@
 package br.com.guilherme.javabase.exception;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
@@ -16,14 +18,16 @@ import br.com.guilherme.javabase.config.ExceptionDatabaseAutoConfiguration;
  */
 public class ExceptionDatabaseImpl {
 
+    private static final Logger log = LoggerFactory.getLogger(ExceptionDatabaseImpl.class);
+
     public RuntimeException translateMessageDatabase(final Exception e) {
         if (e instanceof final BusinessException businessException)
             return businessException;
 
         if (e instanceof final DataIntegrityViolationException integrityViolation) {
-            final Throwable cause = integrityViolation.getMostSpecificCause();
-            return new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_RECORD_DOES_NOT_ALLOW,
-                    cause != null ? cause.getMessage() : integrityViolation.getMessage());
+            // Restricao e valor do banco ficam no log, nao na resposta.
+            log.warn("Constraint violation: {}", integrityViolation.getMostSpecificCause().getMessage());
+            return new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_RECORD_DOES_NOT_ALLOW);
         }
 
         if (e instanceof OptimisticLockingFailureException)

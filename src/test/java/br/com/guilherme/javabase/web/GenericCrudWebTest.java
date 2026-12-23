@@ -172,10 +172,17 @@ class GenericCrudWebTest extends IntegrationTest {
     void duplicatedUniqueColumnIsABadRequestOnCreateAndOnUpdate() throws Exception {
         final String name = unique();
         create(name);
-        doPost(admin(), "/products", product(name, "c")).andExpect(status().isBadRequest());
+        final JsonNode onCreate = body(doPost(admin(), "/products", product(name, "c"))
+                .andExpect(status().isBadRequest()));
 
         final JsonNode other = create(unique());
-        doPut(admin(), "/products/{id}", update(other, name), other.get("id").asLong())
-                .andExpect(status().isBadRequest());
+        final JsonNode onUpdate = body(doPut(admin(), "/products/{id}", update(other, name), other.get("id").asLong())
+                .andExpect(status().isBadRequest()));
+
+        // Nem a restricao nem o valor do banco vao para quem chamou.
+        // Sem Accept-Language a resposta sai em ingles, seja qual for o locale da JVM.
+        final String generic = "Operation not allowed for this record";
+        assertEquals(generic, onCreate.get("message").asString());
+        assertEquals(generic, onUpdate.get("message").asString());
     }
 }
