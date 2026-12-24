@@ -136,7 +136,7 @@ Os JWT levam a claim `tokenType` (`access` ou `refresh`). O `JwtAuthenticationFi
 
 ### Link de senha (`security/PasswordResetTokenService`)
 
-`generate(userId)` usa `app.jwt.password-reset-ttl`; `generate(userId, Duration ttl)` define a validade (link de boas-vindas). `resolve` e `consume` são separados e o consumidor chama `consume` depois de trocar a senha. Um token novo invalida os anteriores do mesmo usuário. `resolve` + `consume` não é atômico: duas trocas simultâneas com o mesmo token passam as duas.
+`generate(userId)` usa `app.jwt.password-reset-ttl`; `generate(userId, Duration ttl)` define a validade (link de boas-vindas). O consumidor usa só `consume`, que lê e apaga o token numa operação (`GETDEL`) e devolve o usuário: de chamadas simultâneas, só uma passa (se a transação falhar depois, a pessoa pede outro link). `resolve` só consulta. Um token novo invalida os anteriores do mesmo usuário.
 
 ### Permissões por perfil (`security/`)
 

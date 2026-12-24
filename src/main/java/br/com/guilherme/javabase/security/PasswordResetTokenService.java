@@ -47,14 +47,18 @@ public class PasswordResetTokenService {
     /**
      * Vazio se o token nao existe (nunca existiu, expirou, ou ja foi consumido - {@link #consume}
      * apaga a chave). Quem chama deve tratar isso como "token invalido ou expirado", sem
-     * diferenciar o motivo pro cliente.
+     * diferenciar o motivo pro cliente. So' consulta: para usar o token, {@link #consume}.
      */
     public Optional<Long> resolve(final String token) {
         final String value = redisTemplate.opsForValue().get(PREFIX + token);
         return Optional.ofNullable(value).map(Long::valueOf);
     }
 
-    public void consume(final String token) {
-        redisTemplate.delete(PREFIX + token);
+    /**
+     * Gasta o token e devolve o usuario dele, numa operacao so' ({@code GETDEL}): de chamadas simultaneas com o mesmo
+     * token, so' uma recebe o usuario. Vazio nos mesmos casos de {@link #resolve}.
+     */
+    public Optional<Long> consume(final String token) {
+        return Optional.ofNullable(redisTemplate.opsForValue().getAndDelete(PREFIX + token)).map(Long::valueOf);
     }
 }
