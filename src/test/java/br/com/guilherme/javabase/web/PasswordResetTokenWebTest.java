@@ -52,6 +52,14 @@ class PasswordResetTokenWebTest extends IntegrationTest {
     }
 
     @Test
+    void consumeGivesTheUserOnlyOnce() {
+        final String token = tokens.generate(10L);
+
+        assertEquals(Optional.of(10L), tokens.consume(token));
+        assertEquals(Optional.empty(), tokens.consume(token));
+    }
+
+    @Test
     void newTokenInvalidatesTheEarlierOnesOfTheSameUser() {
         final String welcome = tokens.generate(8L, Duration.ofHours(72));
         final String otherUser = tokens.generate(9L);
