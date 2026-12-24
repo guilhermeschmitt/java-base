@@ -12,7 +12,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @Entity
-@Searchable({ "name", "owner.name", "owner.password" })
+@Searchable({ "name", "owner", "owner.name", "owner.password" })
 public class Widget extends ClientBaseId {
 
     private String name;

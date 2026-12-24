@@ -36,7 +36,8 @@ public abstract class BaseDispatcherImpl<D extends BaseDto<I>, U extends BaseDto
 
     protected BooleanBuilder predicateDefault;
 
-    private Predicate<E> validSelectedObject = x -> true;
+    private final Predicate<E> anyObject = x -> true;
+    private Predicate<E> validSelectedObject = anyObject;
     private Supplier<BooleanExpression> currentFilter = () -> null;
     private Supplier<Map<String, Object>> paramsController = () -> null;
 
@@ -123,6 +124,11 @@ public abstract class BaseDispatcherImpl<D extends BaseDto<I>, U extends BaseDto
     @Override 
     public void setValidSelectedObject(final Predicate<E> validSelectedObject) {
         this.validSelectedObject = validSelectedObject;
+    }
+
+    /** Se o controller restringiu quais registros cada um pode ler ({@link #setValidSelectedObject}). */
+    protected boolean restrictsSelectedObject() {
+        return validSelectedObject != anyObject;
     }
 
     protected E executeEventInsert(final E ent) {

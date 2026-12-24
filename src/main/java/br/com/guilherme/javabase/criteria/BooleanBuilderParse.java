@@ -2,6 +2,7 @@ package br.com.guilherme.javabase.criteria;
 
 import java.lang.reflect.Field;
 import java.time.DateTimeException;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -35,6 +36,9 @@ import br.com.guilherme.javabase.exception.EnumErrorMessage;
 import br.com.guilherme.javabase.exception.ErrorSeverity;
 
 public class BooleanBuilderParse {
+
+    private static final Set<SearchOperation> ORDERING = EnumSet.of(SearchOperation.GREATER_THAN,
+            SearchOperation.GREATER_THAN_OR_EQUAL, SearchOperation.LESS_THAN, SearchOperation.LESS_THAN_OR_EQUAL);
 
     private static RSQLParser parser;
 
@@ -147,7 +151,13 @@ public class BooleanBuilderParse {
             SearchableFields.check(entityPath.getType(), comparisonNode.getSelector());
             final SpecSearchCriteria spec = new SpecSearchCriteria(comparisonNode.getSelector(),
                     comparisonNode.getOperator().getSymbols(), comparisonNode.getArguments());
-            return proccessItem(spec, entityPath);
+            final BooleanExpression expression = proccessItem(spec, entityPath);
+            // Devolver null faria o BooleanBuilder descartar o criterio e a busca vir sem ele.
+            if (expression == null)
+                throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER,
+                        "operator " + comparisonNode.getOperator().getSymbol() + " is not supported for "
+                                + comparisonNode.getSelector());
+            return expression;
         }
     }
 
@@ -281,15 +291,21 @@ public class BooleanBuilderParse {
         return null;
     }
 
-    /** Valor que nao e' data/hora, ou intervalo com um valor so', e' erro de quem chamou (400). */
+    /**
+     * {@code null} se o operador nao serve ao tipo (vira 400 em {@code processNode}). Valor que nao converte,
+     * {@code null} numa comparacao de ordem, ou intervalo com um valor so', e' erro de quem chamou (400).
+     */
     private static BooleanExpression processFilter(final SimpleExpression<?>  expression, final SearchOperation type, final List<String> list) {
         // Numero aceita um valor so' no intervalo (vira "maior ou igual"); os outros tipos precisam dos dois.
         if (type == SearchOperation.BETWEEN && list.size() < 2 && !(expression instanceof NumberExpression))
             throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER,
                     "=bt= requires two values");
+        if (ORDERING.contains(type) && !(expression instanceof StringPath) && ProcessFilter.isNull(list.get(0)))
+            throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER,
+                    type.getSymbol() + " does not accept null");
         try {
             return toPredicate(expression, type, list);
-        } catch (final DateTimeException e) {
+        } catch (final DateTimeException | NumberFormatException e) {
             throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER, e.getMessage());
         }
     }
