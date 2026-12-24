@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -15,7 +17,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.util.CollectionUtils;
 
+import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.EntityPath;
+import com.querydsl.core.types.dsl.PathBuilder;
 
 import br.com.guilherme.javabase.converter.BaseConverterDto;
 import br.com.guilherme.javabase.criteria.SearchableFields;
@@ -51,7 +55,8 @@ public class BaseControllerDispatcherImpl<D extends BaseDto<I>, U extends BaseDt
 
     @Override
     public ResponseEntity<D> getObject(final I id) {
-        final Cache cache = getCache();
+        // A chave do cache nao leva o usuario e o hit nao passaria pelo validSelectedObject.
+        final Cache cache = restrictsSelectedObject() ? null : getCache();
         final String cacheKey = cacheable(cache) ? cacheKey(id, SecurityUtils.getLoggedClientId()) : null;
 
         if (cacheKey != null) {
@@ -89,9 +94,28 @@ public class BaseControllerDispatcherImpl<D extends BaseDto<I>, U extends BaseDt
 
     @Override
     public ResponseEntity<Page<B>> getObjectList(final Pageable page, final String search, final List<I> listID) {
-        if (!CollectionUtils.isEmpty(listID))
-            return ResponseUtil.processResponse(new PageImpl<>(converter.toListDto(service.getByList(listID))));
+        if (!CollectionUtils.isEmpty(listID)) {
+            final List<E> found = withinScope(service.getByList(listID));
+            return executeMethod(() -> ResponseUtil.processResponse(new PageImpl<>(converter.toListDto(found))));
+        }
         return getObjectList(page, search);
+    }
+
+    /**
+     * O mesmo escopo da listagem sobre o que veio por id: {@code currentFilter}, {@code predicateDefault} e
+     * {@code validSelectedObject}. Inativos continuam vindo (a tela resolve o rotulo do que ja foi escolhido).
+     */
+    private List<E> withinScope(final List<E> found) {
+        final List<E> visible = found.stream().filter(getValidSelectedObject()).toList();
+
+        final BooleanBuilder scope = new BooleanBuilder(getCurrentFilter().get()).and(predicateDefault);
+        if (!scope.hasValue() || visible.isEmpty())
+            return visible;
+
+        final PathBuilder<Object> path = new PathBuilder<>(getEntityPath().getType(), getEntityPath().getMetadata());
+        scope.and(path.get("id").in(visible.stream().map(E::getId).toList()));
+        final Set<I> allowed = service.findByPredicate(scope).stream().map(E::getId).collect(Collectors.toSet());
+        return visible.stream().filter(ent -> allowed.contains(ent.getId())).toList();
     }
 
     @Override
@@ -195,9 +219,9 @@ public class BaseControllerDispatcherImpl<D extends BaseDto<I>, U extends BaseDt
      * uma entidade {@link ClientBaseId}, o cache e simplesmente ignorado (sempre vai ao banco).
      *
      * <p>Um cache hit em {@code getObject} devolve a resposta direto, sem passar por
-     * {@code getValidSelectedObject()} - nenhum controller usa esse hook hoje, mas se algum vier
-     * a usar pra restringir visibilidade alem do isolamento por cliente, precisa ser levado em
-     * conta aqui tambem. Um controller cuja resposta depende de quem pede desliga o cache com {@link #disableCache()}.
+     * {@code getValidSelectedObject()}: por isso o controller que o define nao le nem preenche o cache
+     * no {@code getObject}. Um controller cuja resposta depende de quem pede (sem esse hook) desliga o
+     * cache com {@link #disableCache()}.
      */
     @Override
     public void disableCache() {
