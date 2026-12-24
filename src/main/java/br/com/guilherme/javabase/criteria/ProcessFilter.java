@@ -187,6 +187,10 @@ public class ProcessFilter {
                     return expression.isNotNull();
                 else
                     return expression.ne(Boolean.parseBoolean(value));
+            case IN:
+                return expression.in(list.stream().map(Boolean::parseBoolean).toList());
+            case NOT_IN:
+                return expression.notIn(list.stream().map(Boolean::parseBoolean).toList());
             default:
                 return null;
         }
@@ -216,8 +220,11 @@ public class ProcessFilter {
             final SearchOperation type,
             final List<String> values) {
         final String firstItem = values.get(0);
-        if (isNull(firstItem))
-            return null;
+        if (isNull(firstItem)) {
+            if (type == SearchOperation.EQUAL)
+                return expression.isNull();
+            return type == SearchOperation.NOT_EQUAL ? expression.isNotNull() : null;
+        }
 
         boolean onlyDate = false;
 

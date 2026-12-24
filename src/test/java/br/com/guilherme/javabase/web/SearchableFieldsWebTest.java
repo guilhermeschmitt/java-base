@@ -96,6 +96,12 @@ class SearchableFieldsWebTest extends IntegrationTest {
                     .andExpect(status().isOk());
     }
 
+    /** O relacionamento em si nao tem operador: filtra-se por um campo dele. */
+    @Test
+    void relationshipComparedDirectlyIsABadRequest() throws Exception {
+        rejected("/widgets", "search", "owner==1");
+    }
+
     @Test
     void entityWithoutListAcceptsOnlyIdAndActive() throws Exception {
         newWidget();

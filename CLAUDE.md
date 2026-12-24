@@ -99,7 +99,15 @@ Read scope per user: `getDispatcher().setCurrentFilter(...)` restricts the listi
 
 ### RSQL-style filtering (`?search=`)
 
-List endpoints accept a `search` query param parsed by `BooleanBuilderParse`/`ProcessFilter` (using `cz.jirutka.rsql:rsql-parser`) into a QueryDSL `BooleanBuilder` against the entity's generated `Q`-class. Supported operators are defined in `SearchOperation` (`==`, `!=`, `>=`, `>`, `<=`, `<`, `=lk=`, `=ctn=`, `=in=`, `=nin=`, `=bt=`, `=sw=`, `=ew=`), and nested-property paths (e.g. `client.id==3`) are supported via dot notation. The `active==true` filter described above is injected through this same parser. A value that is not a date/time, or `=bt=` with a single value on a non-numeric field, is a 400. **Gap:** an operator the field type does not support (e.g. `=ctn=` on a number) and `==null` on a date-time are silently ignored, not rejected.
+List endpoints accept a `search` query param parsed by `BooleanBuilderParse`/`ProcessFilter` (using `cz.jirutka.rsql:rsql-parser`) into a QueryDSL `BooleanBuilder` against the entity's generated `Q`-class. Supported operators are defined in `SearchOperation` (`==`, `!=`, `>=`, `>`, `<=`, `<`, `=lk=`, `=ctn=`, `=in=`, `=nin=`, `=bt=`, `=sw=`, `=ew=`), and nested-property paths (e.g. `client.id==3`) are supported via dot notation. The `active==true` filter described above is injected through this same parser. A criterion is never silently dropped: the answer is 400 (`ERR_INVALID_FILTER`) for an operator the field type does not support, a relationship or collection compared directly (`owner==1`; use `owner.id`), a value that does not convert to a number or date/time (a boolean reads anything but `true` as false), `null` in `>`, `>=`, `<`, `<=`, and `=bt=` with a single value on a non-numeric field. Supported per type:
+
+| Type | Operators |
+|---|---|
+| text | all but `=bt=` |
+| number, date, time, date-time | `==`, `!=`, `>`, `>=`, `<`, `<=`, `=bt=`, `=in=`, `=nin=` |
+| boolean, enum | `==`, `!=`, `=in=`, `=nin=` |
+
+`==null` / `!=null` test for absence on number, boolean, date, time and date-time (on text they compare with the word "null").
 
 ### Campos pesquisáveis e ordenáveis (`criteria/Searchable`)
 
