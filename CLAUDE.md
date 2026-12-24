@@ -142,7 +142,7 @@ Os JWT levam a claim `tokenType` (`access` ou `refresh`). O `JwtAuthenticationFi
 
 A claim `permissions` do access token leva as permissões de API em forma curta, uma letra por verbo e uma entrada por recurso, `{ "USER": "CRUD", "DEPARTMENT": "O" }` (`O` = `READ_..._OPTIONS`; `ApiPermissions.group`; o emissor é o java-test) e o `JwtAuthenticationFilter` as transforma em authorities (`READ_USER`, `READ_DEPARTMENT_OPTIONS`). `ProfileRoles`: `CLIENT_ADMIN` e `CLIENT_USER` são limitados por elas; `ADMIN` e `USER` seguem só o papel.
 
-- **CRUD genérico** (`PermissionAccessGuard`, o `AccessGuard` padrão): o controller sobrescreve `getResourceCode()` (ex.: `"USER"`) e os papéis limitados passam a precisar de `READ_`/`CREATE_`/`UPDATE_`/`DELETE_<recurso>`, **além** da regra de `getAllowedRolesCore()`. Sem `getResourceCode()`, só o papel.
+- **CRUD genérico** (`PermissionAccessGuard`, o `AccessGuard` padrão): o controller sobrescreve `getResourceCode()` (ex.: `"USER"`) e os papéis limitados passam a precisar de `READ_`/`CREATE_`/`UPDATE_`/`DELETE_<recurso>`, **além** da regra de `getAllowedRolesCore()`. Sem `getResourceCode()`, só o papel. O mesmo vale para quem chama `accessGuard.checkAccess` à mão: só um recurso em maiúsculas (`FLOW_SETTINGS`) exige permissão; um rótulo como `"service-desk"` segue só o papel.
 - **Endpoint próprio**: `@PreAuthorize("@permissions.has('READ_X_OPTIONS')")`; outros papéis só passam se informados (`has('READ_X_OPTIONS', 'USER')`). Não usar `hasAuthority` direto, que barra os papéis sem permissões no token. A recusa vira 403 (`AccessDeniedAdvice`).
 
 ### Department scope (`security/DepartmentScope`)
