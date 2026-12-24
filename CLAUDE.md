@@ -155,6 +155,10 @@ A claim `permissions` do access token leva as permissões de API em forma curta,
 - **CRUD genérico** (`PermissionAccessGuard`, o `AccessGuard` padrão): o controller sobrescreve `getResourceCode()` (ex.: `"USER"`) e os papéis limitados passam a precisar de `READ_`/`CREATE_`/`UPDATE_`/`DELETE_<recurso>`, **além** da regra de `getAllowedRolesCore()`. Sem `getResourceCode()`, só o papel. O mesmo vale para quem chama `accessGuard.checkAccess` à mão: só um recurso em maiúsculas (`FLOW_SETTINGS`) exige permissão; um rótulo como `"service-desk"` segue só o papel.
 - **Endpoint próprio**: `@PreAuthorize("@permissions.has('READ_X_OPTIONS')")`; outros papéis só passam se informados (`has('READ_X_OPTIONS', 'USER')`). Não usar `hasAuthority` direto, que barra os papéis sem permissões no token. A recusa vira 403 (`AccessDeniedAdvice`).
 
+### Produto contratado (`security/ProductAccess`)
+
+Serviço de produto recusa quem não tem o produto. Desligado por padrão: o bean só existe com `app.security.product-code` (ex.: `FLW`; vazio derruba a inicialização), e é o `SecurityConfig` do consumidor que o liga, depois das rotas públicas: `.anyRequest().access(productAccess)`. Vale assim para todo endpoint autenticado (SSE incluído), com ou sem regra de papel ou permissão: sem token, 401; sem o produto na claim `products` (`[{ "code": "FLW" }]`, emitida pelo java-test; o `JwtAuthenticationFilter` a deixa na requisição), 403; o `ADMIN` global passa sem a claim. Serviço sem a propriedade (java-test, java-notification) segue com `.authenticated()`. Teste: `web/ProductAccessWebTest`.
+
 ### Department scope (`security/DepartmentScope`)
 
 `JwtAuthenticationFilter` also reads the optional claims `departmentId` and `managedDepartments` (emitted by java-test) into `CurrentUserHolder` (`getDepartmentId()`, `getManagedDepartmentIds()`). `DepartmentScope` answers the manager questions every service asks: `managesAll()` (role `CLIENT_ADMIN`), `isManager()` (all or at least one department), `manages(departmentId)`, `managesAny(ids)`, `managedDepartmentIds()`. Who belongs to which department each service knows from its own user replica. Values last until the next token refresh.
@@ -180,6 +184,8 @@ Uploaded files (java-flow service attachments, java-front-desk panel media) go t
 - Consumers delete stored files after commit (and the new file on rollback). That is their transaction logic, not the storage's.
 
 ### Adding a new entity in a consumer project
+
+A `@ManyToMany` towards an entity with the client filter (`ClientBaseId`) must be a `Set`: with a `List`, Hibernate fails when updating.
 
 Extend `SimpleBaseId` (or `ClientBaseId` for tenant-scoped data) for the entity, then create the DTOs, repository, `XServiceImpl`, `XConverter`, optional `XDtoValidator`, and `XController` following the generic type parameter order above. New/changed tables always go through a new Flyway migration in the consumer project — this library has no schema management of its own.
 

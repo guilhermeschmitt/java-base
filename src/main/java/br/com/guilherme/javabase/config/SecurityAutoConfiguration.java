@@ -3,7 +3,9 @@ package br.com.guilherme.javabase.config;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -23,6 +25,7 @@ import br.com.guilherme.javabase.security.RestAccessDeniedHandler;
 import br.com.guilherme.javabase.security.RestAuthenticationEntryPoint;
 import br.com.guilherme.javabase.security.PermissionAccessGuard;
 import br.com.guilherme.javabase.security.PermissionCheck;
+import br.com.guilherme.javabase.security.ProductAccess;
 import br.com.guilherme.javabase.security.TokenBlocklistService;
 import br.com.guilherme.javabase.util.SecurityUtils;
 import jakarta.annotation.PostConstruct;
@@ -69,6 +72,14 @@ public class SecurityAutoConfiguration {
     @ConditionalOnMissingBean
     public AccessDeniedAdvice accessDeniedAdvice() {
         return new AccessDeniedAdvice();
+    }
+
+    /** So' com {@code app.security.product-code}; sem a propriedade o servico nao confere produto. */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnProperty("app.security.product-code")
+    public ProductAccess productAccess(@Value("${app.security.product-code}") final String productCode) {
+        return new ProductAccess(productCode);
     }
 
     @Bean

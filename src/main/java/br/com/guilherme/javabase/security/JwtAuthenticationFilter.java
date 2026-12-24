@@ -35,6 +35,10 @@ import jakarta.servlet.http.HttpServletResponse;
  */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+    /** Atributo da requisicao com a claim {@code products} do token autenticado (ver {@link ProductAccess}). */
+    static final String PRODUCTS_ATTRIBUTE = JwtAuthenticationFilter.class.getName() + ".products";
+
+    private static final String PRODUCTS_CLAIM = "products";
     private static final String HEADER_NAME = "Authorization";
     private static final String HEADER_PREFIX = "Bearer ";
 
@@ -86,6 +90,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         CurrentUserHolder.set(new CurrentUserHolder.Context(userId, clientId, role, jti, expiresAt,
                 jwtService.getDepartmentId(claims), jwtService.getManagedDepartmentIds(claims)));
+
+        request.setAttribute(PRODUCTS_ATTRIBUTE, claims.get(PRODUCTS_CLAIM));
 
         // O papel (ROLE_x) e as permissoes de API do token (READ_USER...), ver ApiPermissions.
         final List<SimpleGrantedAuthority> authorities = new ArrayList<>();
