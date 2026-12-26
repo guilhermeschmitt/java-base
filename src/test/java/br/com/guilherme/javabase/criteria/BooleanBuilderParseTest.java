@@ -73,9 +73,43 @@ class BooleanBuilderParseTest {
     }
 
     @Test
-    @Disabled("Defeito: as aspas internas sao escapadas e a lista vira um valor so'")
     void quotedValuesInAListStaySeparate() {
         assertEquals(java.util.List.of("a", "b"), argument("name=in=(\"a\",\"b\")"));
+    }
+
+    /** Cada linha: o filtro e os valores esperados, separados por {@code ¦}. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            name=in=("a,b","c")             | a,b¦c
+            name=nin=("a","b")              | a¦b
+            name=in=( "a" , "b" )           | a¦b
+            name=in=("a",b)                 | a¦b
+            name=in=(a,"b;c")               | a¦b;c
+            name=in=('a,b','c')             | a,b¦c
+            name=in=('say "x"',b)           | say "x"¦b
+            name=in=("say "hi" now","b")    | say "hi" now¦b
+            name=in=("TV 32"","(x)")        | TV 32"¦(x)
+            name=in=("a (12")","b")         | a (12")¦b
+            name=in=("c:\\dir","")          | c:\\dir¦
+            name=in=("a")                   | a
+            name=in="a"                     | a
+            name=bt=("a","b")               | a¦b
+            name=in=("a","b");items.name==x | a¦b
+            """)
+    void eachValueOfAListIsQuotedOnItsOwn(final String search, final String expected) {
+        final var node = BooleanBuilderParse.parseToNode(search);
+        final var first = node instanceof cz.jirutka.rsql.parser.ast.LogicalNode logical
+                ? logical.getChildren().get(0)
+                : node;
+
+        assertEquals(java.util.List.of(expected.split("¦", -1)),
+                ((cz.jirutka.rsql.parser.ast.ComparisonNode) first).getArguments());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "name=in=(\"a)", "name=in=(\"a\",\"b)", "name=in=(\"a\",)" })
+    void brokenQuotedListIsRefused(final String search) {
+        rejected(search, EnumErrorMessage.ERR_INVALID_FILTER);
     }
 
     @Test

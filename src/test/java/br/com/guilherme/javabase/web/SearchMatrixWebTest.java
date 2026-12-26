@@ -126,6 +126,9 @@ class SearchMatrixWebTest extends IntegrationTest {
                 // =in= de texto diferencia a caixa, ao contrario de ==.
                 Arguments.of("name=in=(ana)", List.of()),
                 Arguments.of("name=nin=(Ana,Caio)", List.of("Bia", "Duda")),
+                Arguments.of("name=in=(\"Ana\",\"Caio\")", List.of("Ana", "Caio")),
+                Arguments.of("name=nin=(\"Ana\",\"Caio\")", List.of("Bia", "Duda")),
+                Arguments.of("quantity=in=(\"1\",\"10\")", List.of("Ana", "Caio")),
                 Arguments.of("name==null", List.of()),
                 Arguments.of("featured==false", List.of("Bia")),
                 Arguments.of("featured!=false", List.of("Ana", "Caio")),

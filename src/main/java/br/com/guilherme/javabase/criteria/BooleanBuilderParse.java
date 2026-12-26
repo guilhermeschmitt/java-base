@@ -6,6 +6,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.EntityPath;
@@ -39,6 +40,8 @@ public class BooleanBuilderParse {
 
     private static final Set<SearchOperation> ORDERING = EnumSet.of(SearchOperation.GREATER_THAN,
             SearchOperation.GREATER_THAN_OR_EQUAL, SearchOperation.LESS_THAN, SearchOperation.LESS_THAN_OR_EQUAL);
+
+    private static final Pattern NEXT_ITEM = Pattern.compile("\\s*,");
 
     private static RSQLParser parser;
 
@@ -110,15 +113,54 @@ public class BooleanBuilderParse {
         return sb.toString();
     }
 
-    /** Tudo entre a primeira e a última aspa do trecho é literal: aspas e barras ali dentro são escapadas. */
+    /**
+     * Tudo entre a primeira e a última aspa do trecho é literal: aspas e barras ali dentro são escapadas. Na lista
+     * ({@code =in=}, {@code =nin=}, {@code =bt=}) isso vale para cada item entre aspas, separadamente.
+     */
     private static String formatClause(final String clause) {
+        for (final SearchOperation op : SearchOperation.values())
+            if (op.isMultiValue() && clause.startsWith(op.getSymbol() + "("))
+                return formatList(clause);
+
         final int first = clause.indexOf('"');
         final int last = clause.lastIndexOf('"');
         if (first == last)
             return clause;
 
-        final String value = clause.substring(first + 1, last).replace("\\", "\\\\").replace("\"", "\\\"");
-        return clause.substring(0, first + 1) + value + clause.substring(last);
+        return clause.substring(0, first + 1) + escape(clause.substring(first + 1, last)) + clause.substring(last);
+    }
+
+    private static String formatList(final String clause) {
+        int at = clause.indexOf('(') + 1;
+        final StringBuilder out = new StringBuilder(clause.substring(0, at));
+        while (at < clause.length() && clause.charAt(at) != ')') {
+            final char current = clause.charAt(at);
+            if (current != '"' && current != '\'') {
+                out.append(current);
+                at++;
+                continue;
+            }
+            final int end = current == '"' ? closingQuote(clause, at) : clause.indexOf('\'', at + 1);
+            if (end < 0)
+                break; // aspa sem par: segue como veio e o parser recusa
+            final String value = clause.substring(at + 1, end);
+            out.append(current).append(current == '"' ? escape(value) : value).append(current);
+            at = end + 1;
+        }
+        return out.append(clause.substring(at)).toString();
+    }
+
+    /** A aspa que fecha o item e' a seguida de virgula ou a ultima do trecho: as outras sao parte do valor. */
+    private static int closingQuote(final String clause, final int opening) {
+        final int last = clause.lastIndexOf('"');
+        for (int at = clause.indexOf('"', opening + 1); at >= 0; at = clause.indexOf('"', at + 1))
+            if (at == last || NEXT_ITEM.matcher(clause).region(at + 1, clause.length()).lookingAt())
+                return at;
+        return -1;
+    }
+
+    private static String escape(final String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static <E> Predicate processNode(final EntityPath<E> entityPath, final Node node) {
