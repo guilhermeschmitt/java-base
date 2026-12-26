@@ -126,22 +126,32 @@ class BooleanBuilderParseTest {
     }
 
     @Test
-    @Disabled("Defeito: listPath repassa a colecao de fora e filtra o campo no nivel errado, sem erro")
     void collectionInsideAListFiltersTheInnerField() {
         assertTrue(parse("items.parts.label==a").contains("parts"), parse("items.parts.label==a"));
     }
 
     @Test
-    @Disabled("Defeito: setPath repassa a colecao de fora e filtra o campo no nivel errado, sem erro")
     void collectionInsideASetFiltersTheInnerField() {
         assertTrue(parse("tags.extras.label==a").contains("extras"), parse("tags.extras.label==a"));
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "items.extras.label==a", "tags.parts.label==a", "parent.tags.name==a" })
-    @Disabled("Defeito: Set dentro de List, List dentro de Set e Set apos um relacionamento respondem 400")
     void mixedNestedCollectionsAreSearchable(final String search) {
         assertTrue(parse(search).contains("any("), search);
+    }
+
+    /** Cada colecao do caminho vira um {@code any} proprio, sobre a colecao de dentro. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            items.parts.label==a  | any(any(fixture.items).parts).label
+            tags.extras.label==a  | any(any(fixture.tags).extras).label
+            items.extras.label==a | any(any(fixture.items).extras).label
+            tags.parts.label==a   | any(any(fixture.tags).parts).label
+            parent.tags.name==a   | any(fixture.parent.tags).name
+            """)
+    void nestedCollectionsFilterTheInnerField(final String search, final String path) {
+        assertTrue(parse(search).contains(path), parse(search));
     }
 
     @ParameterizedTest

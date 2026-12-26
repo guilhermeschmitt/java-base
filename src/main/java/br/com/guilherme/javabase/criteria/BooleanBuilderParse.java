@@ -198,28 +198,7 @@ public class BooleanBuilderParse {
 
     private static <E> BooleanExpression proccessItem(final SpecSearchCriteria item, final EntityPath<E> entityPath) {
         try {
-            final String[] items = splitNivel(item.getKey());
-            final Field xEntityPathBase = entityPath.getClass().getField(items[0]);
-            final Object xField = xEntityPathBase.get(entityPath);
-
-            SpecSearchCriteria newItem = null;
-
-            if (items.length > 1) {
-                newItem = new SpecSearchCriteria();
-                newItem.setKey(items[1]);
-                newItem.setValue(item.getValue());
-                newItem.setOperation(item.getOperation());
-            }
-
-            if (xField instanceof EntityPathBase && newItem != null)
-                return getGenericPredicate(newItem, (EntityPathBase<?>) xField);
-            else if (xField instanceof ListPath && newItem != null)
-                return listPath(newItem, (ListPath<?, ?>) xField);
-            else if (xField instanceof SetPath && newItem != null)
-                return setPath(newItem, (SetPath<?, ?>) xField);
-            else if (xField instanceof SimpleExpression)
-                return processFilter((SimpleExpression<?>) xField, item.getOperation(), item.getValue());
-            return null;
+            return resolvePath(entityPath, item.getKey(), item);
         } catch (final NoSuchFieldException e) {
             throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FIELD_NOT_FOUND, e.getMessage());
         } catch (final IllegalAccessException e) {
@@ -234,92 +213,27 @@ public class BooleanBuilderParse {
         }
     }
 
-    public static BooleanExpression getGenericPredicate(final SpecSearchCriteria item, final EntityPath<?> entityPath) {
-        try {
-            final String[] items = splitNivel(item.getKey());
-            final Field xEntityPathBase = entityPath.getClass().getField(items[0]);
-            final Object xField = xEntityPathBase.get(entityPath);
+    /**
+     * Anda pelo caminho nivel a nivel: relacionamento segue no proprio caminho; List e Set, em qualquer nivel,
+     * passam a um {@code any()} dos elementos. {@code null} se o caminho nao leva a um campo filtravel.
+     */
+    private static BooleanExpression resolvePath(final Object owner, final String path, final SpecSearchCriteria item)
+            throws NoSuchFieldException, IllegalAccessException {
+        final String[] levels = splitNivel(path);
+        Object field = owner.getClass().getField(levels[0]).get(owner);
 
-            SpecSearchCriteria newItem = null;
+        if (levels.length == 1)
+            return field instanceof SimpleExpression<?> expression
+                    ? processFilter(expression, item.getOperation(), item.getValue())
+                    : null;
 
-            if(items.length > 1) {
-                 newItem = new SpecSearchCriteria();
-                newItem.setKey(items[1]);
-                newItem.setValue(item.getValue());
-                newItem.setOperation(item.getOperation());
-            }
-
-            if (xField instanceof EntityPathBase && newItem != null)
-                return getGenericPredicate(newItem, (EntityPathBase<?>) xField);
-            else if (xField instanceof ListPath && newItem != null)
-                return listPath(newItem, (ListPath<?, ?>) xField);
-            else if (xField instanceof SimpleExpression)
-                return processFilter((SimpleExpression<?>) xField, item.getOperation(), item.getValue());
+        if (field instanceof ListPath<?, ?> list)
+            field = list.any();
+        else if (field instanceof SetPath<?, ?> set)
+            field = set.any();
+        else if (!(field instanceof EntityPathBase))
             return null;
-        } catch (final NoSuchFieldException e) {
-            throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FIELD_NOT_FOUND, e.getMessage());
-        } catch (final IllegalAccessException e) {
-            throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FILTER_PROCESSING_FAILED,
-                    String.format("Illegal access: %s", e.getMessage()));
-        } catch (final IllegalArgumentException e) {
-            throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FILTER_PROCESSING_FAILED,
-                    String.format("Illegal argument: %s", e.getMessage()));
-        } catch (final SecurityException e) {
-            throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FILTER_PROCESSING_FAILED,
-                    String.format("Security exception: %s", e.getMessage()));
-        }
-    }
-
-    private static BooleanExpression listPath(final SpecSearchCriteria item, final ListPath<?, ?> xField) throws NoSuchFieldException, IllegalAccessException {
-        final String[] lowLevel = splitNivel(item.getKey());
-
-        final SimpleExpression<?> origin = xField.any();
-        final Field nField = origin.getClass().getField(lowLevel[0]);
-        final Object vField = nField.get(origin);
-
-        final SpecSearchCriteria newItem = new SpecSearchCriteria();
-
-        newItem.setKey(lowLevel[0]);
-
-        if(lowLevel.length > 1) 
-            newItem.setKey(lowLevel[1]);
-
-        newItem.setValue(item.getValue());
-        newItem.setOperation(item.getOperation());
-
-        if(vField instanceof EntityPathBase)
-            return getGenericPredicate(newItem, (EntityPathBase<?>) vField);
-        else if(vField instanceof ListPath)
-            return listPath(newItem, (ListPath<?,?>) xField);
-        else if(vField instanceof SimpleExpression)
-            return processFilter((SimpleExpression<?>) vField, item.getOperation(), item.getValue());
-        return null;
-    }
-
-    private static BooleanExpression setPath(final SpecSearchCriteria item, final SetPath<?, ?> xField) throws NoSuchFieldException, IllegalAccessException {
-        final String[] lowLevel = splitNivel(item.getKey());
-
-        final SimpleExpression<?> origin = xField.any();
-        final Field nField = origin.getClass().getField(lowLevel[0]);
-        final Object vField = nField.get(origin);
-
-        final SpecSearchCriteria newItem = new SpecSearchCriteria();
-
-        newItem.setKey(lowLevel[0]);
-
-        if(lowLevel.length > 1) 
-            newItem.setKey(lowLevel[1]);
-
-        newItem.setValue(item.getValue());
-        newItem.setOperation(item.getOperation());
-
-        if(vField instanceof EntityPathBase)
-            return getGenericPredicate(newItem, (EntityPathBase<?>) vField);
-        else if(vField instanceof SetPath)
-            return setPath(newItem, (SetPath<?,?>) xField);
-        else if(vField instanceof SimpleExpression)
-            return processFilter((SimpleExpression<?>) vField, item.getOperation(), item.getValue());
-        return null;
+        return resolvePath(field, levels[1], item);
     }
 
     /**
