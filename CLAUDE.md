@@ -28,8 +28,9 @@ O CI (`.github/workflows/ci.yml`) roda `mvn clean install` em `push` e `pull_req
 
 JUnit 5, Surefire padrão: classes `*Test` (o sufixo `IT` não é executado). `mvn clean install` roda tudo e exige o Docker ligado; `-DskipTests` ainda compila os testes e gera o test-jar (o Dockerfile dos serviços passa por aí), `-Dmaven.test.skip=true` não gera e quebra o build de teste dos consumidores.
 
-- Unitário: sem Spring e sem container (ex.: `security/DepartmentScopeTest`).
-- Integração web: estende `test/IntegrationTest` (ex.: `web/JwtSecurityWebTest`, sobre a aplicação mínima `web/TestApplication`). Há um teste por assunto: `AuthenticationWebTest`, `TenantIsolationWebTest`, `GenericCrudWebTest`, `SearchOperatorsWebTest`, `SearchableFieldsWebTest`; `Product` é a entidade completa (validator, papéis, `/unique`). Os testes da própria biblioteca usam `spring.cache.type=simple`.
+- Unitário: sem Spring e sem container (ex.: `security/DepartmentScopeTest`, `criteria/BooleanBuilderParseTest`, `storage/FileTypesTest`, `storage/LocalFileStorageTest`).
+- Teste com `@Disabled("Defeito: ...")` documenta um defeito conhecido: a correção começa reativando o teste.
+- Integração web: estende `test/IntegrationTest` (ex.: `web/JwtSecurityWebTest`, sobre a aplicação mínima `web/TestApplication`). Há um teste por assunto: `AuthenticationWebTest`, `TenantIsolationWebTest`, `GenericCrudWebTest`, `SearchOperatorsWebTest`, `SearchMatrixWebTest` (cada operador em cada tipo de campo), `SearchableFieldsWebTest`; `Product` é a entidade completa (validator, papéis, `/unique`). Os testes da própria biblioteca usam `spring.cache.type=simple`.
 
 ### Suporte publicado para os consumidores (test-jar)
 
