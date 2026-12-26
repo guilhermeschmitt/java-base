@@ -68,7 +68,6 @@ class BooleanBuilderParseTest {
             name=="12" x 8""  | 12" x 8"
             name=="ab\\\\"      | ab\\\\
             """)
-    @Disabled("Defeito: formatClause nao avanca o limite ao inserir o escape; aspas/barras no fim ficam sem escape")
     void everyQuoteAndBackslashIsKept(final String search, final String expected) {
         assertEquals(java.util.List.of(expected), argument(search));
     }

@@ -110,26 +110,15 @@ public class BooleanBuilderParse {
         return sb.toString();
     }
 
-    private static String formatClause(String clause) {
-        if(clause == null)
-            return null;
+    /** Tudo entre a primeira e a última aspa do trecho é literal: aspas e barras ali dentro são escapadas. */
+    private static String formatClause(final String clause) {
+        final int first = clause.indexOf('"');
+        final int last = clause.lastIndexOf('"');
+        if (first == last)
+            return clause;
 
-        StringBuilder sb = new StringBuilder(clause);
-        int first = clause.indexOf('\"');
-        int last = clause.lastIndexOf('\"');
-
-        if(clause.endsWith("\\\"\""))
-            last++;
-        if(first != last) {
-            for(int i = first + 1; i < last; i++) {
-                if(sb.charAt(i) == '\"' || sb.charAt(i) == '\\') {
-                    sb.insert(i, '\\');
-                    i++;
-                }
-            }
-        }
-
-        return sb.toString();
+        final String value = clause.substring(first + 1, last).replace("\\", "\\\\").replace("\"", "\\\"");
+        return clause.substring(0, first + 1) + value + clause.substring(last);
     }
 
     private static <E> Predicate processNode(final EntityPath<E> entityPath, final Node node) {
