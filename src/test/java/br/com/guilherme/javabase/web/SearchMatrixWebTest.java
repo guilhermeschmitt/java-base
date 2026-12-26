@@ -6,7 +6,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -213,7 +216,6 @@ class SearchMatrixWebTest extends IntegrationTest {
     }
 
     @Test
-    @Disabled("Defeito: ProcessFilter.dateTime compara o campo Instant com LocalDateTime e a consulta falha")
     void instantFieldCanBeFiltered() throws Exception {
         assertEquals(List.of("Bia", "Caio"), names("syncedAt>=2026-02-01T00:00:00"));
     }
@@ -221,6 +223,40 @@ class SearchMatrixWebTest extends IntegrationTest {
     @Test
     void dateOnlyRangeOnDateTimeIncludesTheLastDay() throws Exception {
         assertEquals(List.of("Ana", "Bia"), names("publishedAt=bt=(2026-01-10,2026-02-10)"));
+    }
+
+    /** Instant: os registros sao as 12:00Z de 10/01, 10/02 e 10/03. Offsets e Z sao exatos em qualquer fuso. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            syncedAt==2026-02-10T12:00:00Z                               | Bia
+            syncedAt==2026-02-10T09:00:00-03:00                          | Bia
+            syncedAt!=2026-02-10T12:00:00Z                               | Ana,Caio
+            syncedAt>2026-02-10T12:00:00Z                                | Caio
+            syncedAt>=2026-02-10T13:00:00+01:00                          | Bia,Caio
+            syncedAt<2026-02-10T12:00:00Z                                | Ana
+            syncedAt<=2026-02-10T12:00:00Z                               | Ana,Bia
+            syncedAt=bt=(2026-01-10T12:00:00Z,2026-02-10T12:00:00Z)      | Ana,Bia
+            syncedAt=in=(2026-01-10T12:00:00Z,2026-03-10T12:00:00Z)      | Ana,Caio
+            syncedAt=nin=(2026-01-10T12:00:00Z,2026-03-10T12:00:00Z)     | Bia
+            syncedAt==2026-02-10                                         | Bia
+            syncedAt=bt=(2026-01-10,2026-02-10)                          | Ana,Bia
+            """)
+    void instantAcceptsOffsetAndWholeDays(final String search, final String expected) throws Exception {
+        assertEquals(List.of(expected.split(",")), names(search));
+    }
+
+    /** Sem offset, o valor esta' no fuso do servidor. */
+    @Test
+    void instantWithoutOffsetUsesTheServerZone() throws Exception {
+        final String local = LocalDateTime.ofInstant(Instant.parse("2026-02-10T12:00:00Z"), ZoneId.systemDefault())
+                .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+
+        assertEquals(List.of("Bia"), names("syncedAt==" + local));
+    }
+
+    @Test
+    void offsetIsNotAcceptedOnALocalDateTime() throws Exception {
+        rejected("publishedAt>=2026-02-10T12:00:00Z");
     }
 
     /** Data sem hora em campo data-hora vale o dia inteiro; os registros sao ao meio-dia de 10/01, 10/02 e 10/03. */

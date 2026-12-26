@@ -1,5 +1,6 @@
 package br.com.guilherme.javabase.criteria;
 
+import java.math.BigInteger;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -15,7 +16,7 @@ import jakarta.persistence.OneToMany;
  * escaneado pela aplicacao de teste.
  */
 @Entity
-@Searchable({ "doubleValue", "floatValue", "shortValue", "code", "labels", "items", "items.name", "items.parts.label",
+@Searchable({ "doubleValue", "floatValue", "shortValue", "bigValue", "code", "labels", "items", "items.name", "items.parts.label",
         "items.extras.label",
         "tags.name", "tags.parts.label", "tags.extras.label", "parent.items.name", "parent.tags.name", "missing", "parent.missing" })
 class Fixture {
@@ -28,6 +29,8 @@ class Fixture {
     Float floatValue;
 
     Short shortValue;
+
+    BigInteger bigValue;
 
     UUID code;
 

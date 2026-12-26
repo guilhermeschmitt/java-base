@@ -130,9 +130,16 @@ class BooleanBuilderParseTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "doubleValue==1.5", "floatValue>1", "shortValue=in=(1,2)" })
-    @Disabled("Defeito: getValue so' converte BigDecimal, Long e Integer; nos outros o valor vira null (== vira IS NULL)")
     void otherNumberTypesCanBeFiltered(final String search) {
         assertTrue(parse(search).contains("1"), parse(search));
+    }
+
+    /** Tipo numerico sem conversao responde 400 em vez de comparar com null. */
+    @ParameterizedTest
+    @ValueSource(strings = { "bigValue==1", "bigValue>1", "bigValue=in=(1,2)", "bigValue=bt=(1,2)",
+            "shortValue==40000", "doubleValue==x" })
+    void numberThatCannotBeConvertedIsRefused(final String search) {
+        rejected(search, EnumErrorMessage.ERR_INVALID_FILTER);
     }
 
     @ParameterizedTest

@@ -112,6 +112,8 @@ List endpoints accept a `search` query param parsed by `BooleanBuilderParse`/`Pr
 
 On a date-time field a value without time (`d`, no `T`) means the whole day, decided value by value (a value with time is exact): `>=d` from `d` 00:00; `>d` from `d+1` 00:00; `<d` before `d` 00:00; `<=d` before `d+1` 00:00; `==d` / `!=d` inside / outside the day; `=bt=(a,b)` from `a` 00:00 to before `b+1` 00:00; `=in=` / `=nin=` inside / outside any of the days.
 
+An `Instant` field accepts a value with offset or `Z`; without them (and for whole days) the server time zone applies. A `LocalDateTime` field does not accept offset (400). Numbers are converted for `BigDecimal`, `Long`, `Integer`, `Double`, `Float` and `Short`; another numeric type answers 400.
+
 ### Campos pesquisáveis e ordenáveis (`criteria/Searchable`)
 
 A entidade declara os campos aceitos em `?search=` e `?sort=`; o resto responde 400 (`ERR_FIELD_NOT_ALLOWED`):
