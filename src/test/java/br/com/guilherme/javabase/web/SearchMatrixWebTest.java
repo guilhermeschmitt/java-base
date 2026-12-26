@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -213,7 +212,6 @@ class SearchMatrixWebTest extends IntegrationTest {
     }
 
     @Test
-    @Disabled("Defeito: =bt= com tres valores ignora os extras e vira \"maior ou igual\" ao primeiro")
     void betweenWithThreeValuesIsABadRequest() throws Exception {
         rejected("quantity=bt=(1,5,10)");
     }

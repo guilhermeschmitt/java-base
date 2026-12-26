@@ -238,9 +238,12 @@ public class BooleanBuilderParse {
 
     /**
      * {@code null} se o operador nao serve ao tipo (vira 400 em {@code processNode}). Valor que nao converte,
-     * {@code null} numa comparacao de ordem, ou intervalo com um valor so', e' erro de quem chamou (400).
+     * {@code null} numa comparacao de ordem, ou intervalo com um valor so' ou mais de dois, e' erro de quem chamou (400).
      */
     private static BooleanExpression processFilter(final SimpleExpression<?>  expression, final SearchOperation type, final List<String> list) {
+        if (type == SearchOperation.BETWEEN && list.size() > 2)
+            throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER,
+                    "=bt= accepts at most two values");
         // Numero aceita um valor so' no intervalo (vira "maior ou igual"); os outros tipos precisam dos dois.
         if (type == SearchOperation.BETWEEN && list.size() < 2 && !(expression instanceof NumberExpression))
             throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER,

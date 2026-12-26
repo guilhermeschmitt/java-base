@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -183,6 +182,12 @@ class BooleanBuilderParseTest {
     @ValueSource(strings = { "bigValue==1", "bigValue>1", "bigValue=in=(1,2)", "bigValue=bt=(1,2)",
             "shortValue==40000", "doubleValue==x" })
     void numberThatCannotBeConvertedIsRefused(final String search) {
+        rejected(search, EnumErrorMessage.ERR_INVALID_FILTER);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "shortValue=bt=(1,5,10)", "doubleValue=bt=(1,2,3,4)", "items.name=bt=(a,b,c)" })
+    void betweenWithMoreThanTwoValuesIsRefused(final String search) {
         rejected(search, EnumErrorMessage.ERR_INVALID_FILTER);
     }
 
