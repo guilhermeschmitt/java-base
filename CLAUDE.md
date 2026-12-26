@@ -110,6 +110,8 @@ List endpoints accept a `search` query param parsed by `BooleanBuilderParse`/`Pr
 
 `==null` / `!=null` test for absence on number, boolean, date, time and date-time (on text they compare with the word "null").
 
+On a date-time field a value without time (`d`, no `T`) means the whole day, decided value by value (a value with time is exact): `>=d` from `d` 00:00; `>d` from `d+1` 00:00; `<d` before `d` 00:00; `<=d` before `d+1` 00:00; `==d` / `!=d` inside / outside the day; `=bt=(a,b)` from `a` 00:00 to before `b+1` 00:00; `=in=` / `=nin=` inside / outside any of the days.
+
 ### Campos pesquisáveis e ordenáveis (`criteria/Searchable`)
 
 A entidade declara os campos aceitos em `?search=` e `?sort=`; o resto responde 400 (`ERR_FIELD_NOT_ALLOWED`):

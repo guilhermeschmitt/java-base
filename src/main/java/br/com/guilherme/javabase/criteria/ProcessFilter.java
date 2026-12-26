@@ -216,53 +216,86 @@ public class ProcessFilter {
         }
     }
 
-    public static BooleanExpression dateTime(TemporalExpression<? super Comparable<?>> expression,
-            final SearchOperation type,
-            final List<String> values) {
-        final String firstItem = values.get(0);
-        if (isNull(firstItem)) {
+    /**
+     * Valor sem hora ({@code 2026-02-10}) vale o dia inteiro, decidido valor a valor; com hora, e' exato.
+     */
+    public static BooleanExpression dateTime(final TemporalExpression<? super Comparable<?>> expression,
+            final SearchOperation type, final List<String> values) {
+        final String first = values.get(0);
+        if (isNull(first)) {
             if (type == SearchOperation.EQUAL)
                 return expression.isNull();
             return type == SearchOperation.NOT_EQUAL ? expression.isNotNull() : null;
         }
 
-        boolean onlyDate = false;
-
-        if (!firstItem.contains("T"))
-            onlyDate = true;
-
-        final LocalDateTime value1 = convertDate(firstItem, onlyDate);
-
         switch (type) {
             case GREATER_THAN_OR_EQUAL:
-                return expression.goe(value1);
+                return atOrAfter(expression, first);
             case GREATER_THAN:
-                return expression.gt(value1);
+                return after(expression, first);
             case LESS_THAN_OR_EQUAL:
-                return expression.loe(value1);
+                return atOrBefore(expression, first);
             case LESS_THAN:
-                return expression.lt(value1);
-            case NOT_EQUAL:
-                if (value1 == null)
-                    return expression.isNotNull();
-                else
-                    return expression.ne(value1);
+                return before(expression, first);
             case EQUAL:
-                if (value1 == null)
-                    return expression.isNull();
-                else
-                    return expression.eq(value1);
+                return same(expression, first);
+            case NOT_EQUAL:
+                return different(expression, first);
             case BETWEEN:
-                String secondItem = values.size() == 1 ? null : values.get(1);
-                final LocalDateTime value2 = convertDate(secondItem, !secondItem.contains("T"));
-                return expression.between(value1, value2);
+                return atOrAfter(expression, first).and(atOrBefore(expression, values.get(1)));
             case IN:
-                return expression.in(getDateTime(values, onlyDate));
+                return values.stream().map(value -> same(expression, value)).reduce(BooleanExpression::or)
+                        .orElseThrow();
             case NOT_IN:
-                return expression.notIn(getDateTime(values, onlyDate));
+                return values.stream().map(value -> different(expression, value)).reduce(BooleanExpression::and)
+                        .orElseThrow();
             default:
                 return null;
         }
+    }
+
+    private static BooleanExpression atOrAfter(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return expression.goe(isDateOnly(value) ? startOfDay(value) : LocalDateTime.parse(value));
+    }
+
+    private static BooleanExpression after(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return isDateOnly(value) ? expression.goe(startOfNextDay(value)) : expression.gt(LocalDateTime.parse(value));
+    }
+
+    private static BooleanExpression before(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return expression.lt(isDateOnly(value) ? startOfDay(value) : LocalDateTime.parse(value));
+    }
+
+    private static BooleanExpression atOrBefore(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return isDateOnly(value) ? expression.lt(startOfNextDay(value)) : expression.loe(LocalDateTime.parse(value));
+    }
+
+    private static BooleanExpression same(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return isDateOnly(value) ? atOrAfter(expression, value).and(atOrBefore(expression, value))
+                : expression.eq(LocalDateTime.parse(value));
+    }
+
+    private static BooleanExpression different(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return isDateOnly(value) ? before(expression, value).or(after(expression, value))
+                : expression.ne(LocalDateTime.parse(value));
+    }
+
+    private static boolean isDateOnly(final String value) {
+        return !value.contains("T");
+    }
+
+    private static LocalDateTime startOfDay(final String date) {
+        return LocalDate.parse(date).atStartOfDay();
+    }
+
+    private static LocalDateTime startOfNextDay(final String date) {
+        return LocalDate.parse(date).plusDays(1).atStartOfDay();
     }
 
     public static boolean isNull(final String value) {
@@ -281,19 +314,6 @@ public class ProcessFilter {
         for (final String val : list)
             returnList.add(LocalTime.parse(val));
         return returnList;
-    }
-
-    public static List<LocalDateTime> getDateTime(final List<String> values, final Boolean onlyDate) {
-        final List<LocalDateTime> returnList = new ArrayList<>();
-        for (final String val : values)
-            returnList.add(convertDate(val, onlyDate));
-        return returnList;
-    }
-
-    public static LocalDateTime convertDate(final String item, final boolean onlyDate) {
-        if (onlyDate)
-            return LocalDate.parse(item).atStartOfDay();
-        return LocalDateTime.parse(item);
     }
 
     private static Number getValue(final NumberExpression<?> expression, final List<String> values, final int i) {

@@ -219,8 +219,32 @@ class SearchMatrixWebTest extends IntegrationTest {
     }
 
     @Test
-    @Disabled("Defeito: data sem hora em campo data-hora vira meia-noite e o ultimo dia do intervalo fica de fora")
     void dateOnlyRangeOnDateTimeIncludesTheLastDay() throws Exception {
         assertEquals(List.of("Ana", "Bia"), names("publishedAt=bt=(2026-01-10,2026-02-10)"));
+    }
+
+    /** Data sem hora em campo data-hora vale o dia inteiro; os registros sao ao meio-dia de 10/01, 10/02 e 10/03. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", textBlock = """
+            publishedAt>=2026-02-10                               | Bia,Caio
+            publishedAt>2026-02-10                                | Caio
+            publishedAt<2026-02-10                                | Ana
+            publishedAt<=2026-02-10                               | Ana,Bia
+            publishedAt==2026-02-10                               | Bia
+            publishedAt!=2026-02-10                               | Ana,Caio
+            publishedAt=bt=(2026-02-10,2026-02-10)                | Bia
+            publishedAt=in=(2026-01-10,2026-03-10)                | Ana,Caio
+            publishedAt=nin=(2026-01-10,2026-03-10)               | Bia
+            publishedAt=in=(2026-01-10,2026-03-10T12:00:00)       | Ana,Caio
+            publishedAt=in=(2026-01-10T12:00:00,2026-03-10)       | Ana,Caio
+            publishedAt=nin=(2026-01-10T12:00:00,2026-03-10)      | Bia
+            publishedAt=bt=(2026-01-10T12:00:00,2026-02-10)       | Ana,Bia
+            publishedAt=bt=(2026-01-10,2026-02-10T11:59:59)       | Ana
+            publishedAt==2026-02-10T12:00:00                      | Bia
+            publishedAt<=2026-02-10T11:59:59                      | Ana
+            publishedAt>2026-02-10T12:00:00                       | Caio
+            """)
+    void dateOnlyOnDateTimeMeansTheWholeDay(final String search, final String expected) throws Exception {
+        assertEquals(List.of(expected.split(",")), names(search));
     }
 }
