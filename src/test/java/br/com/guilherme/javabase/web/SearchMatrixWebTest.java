@@ -6,13 +6,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -123,6 +125,9 @@ class SearchMatrixWebTest extends IntegrationTest {
                 // =in= de texto diferencia a caixa, ao contrario de ==.
                 Arguments.of("name=in=(ana)", List.of()),
                 Arguments.of("name=nin=(Ana,Caio)", List.of("Bia", "Duda")),
+                Arguments.of("name=in=(\"Ana\",\"Caio\")", List.of("Ana", "Caio")),
+                Arguments.of("name=nin=(\"Ana\",\"Caio\")", List.of("Bia", "Duda")),
+                Arguments.of("quantity=in=(\"1\",\"10\")", List.of("Ana", "Caio")),
                 Arguments.of("name==null", List.of()),
                 Arguments.of("featured==false", List.of("Bia")),
                 Arguments.of("featured!=false", List.of("Ana", "Caio")),
@@ -207,20 +212,76 @@ class SearchMatrixWebTest extends IntegrationTest {
     }
 
     @Test
-    @Disabled("Defeito: =bt= com tres valores ignora os extras e vira \"maior ou igual\" ao primeiro")
     void betweenWithThreeValuesIsABadRequest() throws Exception {
         rejected("quantity=bt=(1,5,10)");
     }
 
     @Test
-    @Disabled("Defeito: ProcessFilter.dateTime compara o campo Instant com LocalDateTime e a consulta falha")
     void instantFieldCanBeFiltered() throws Exception {
         assertEquals(List.of("Bia", "Caio"), names("syncedAt>=2026-02-01T00:00:00"));
     }
 
     @Test
-    @Disabled("Defeito: data sem hora em campo data-hora vira meia-noite e o ultimo dia do intervalo fica de fora")
     void dateOnlyRangeOnDateTimeIncludesTheLastDay() throws Exception {
         assertEquals(List.of("Ana", "Bia"), names("publishedAt=bt=(2026-01-10,2026-02-10)"));
+    }
+
+    /** Instant: os registros sao as 12:00Z de 10/01, 10/02 e 10/03. Offsets e Z sao exatos em qualquer fuso. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            syncedAt==2026-02-10T12:00:00Z                               | Bia
+            syncedAt==2026-02-10T09:00:00-03:00                          | Bia
+            syncedAt!=2026-02-10T12:00:00Z                               | Ana,Caio
+            syncedAt>2026-02-10T12:00:00Z                                | Caio
+            syncedAt>=2026-02-10T13:00:00+01:00                          | Bia,Caio
+            syncedAt<2026-02-10T12:00:00Z                                | Ana
+            syncedAt<=2026-02-10T12:00:00Z                               | Ana,Bia
+            syncedAt=bt=(2026-01-10T12:00:00Z,2026-02-10T12:00:00Z)      | Ana,Bia
+            syncedAt=in=(2026-01-10T12:00:00Z,2026-03-10T12:00:00Z)      | Ana,Caio
+            syncedAt=nin=(2026-01-10T12:00:00Z,2026-03-10T12:00:00Z)     | Bia
+            syncedAt==2026-02-10                                         | Bia
+            syncedAt=bt=(2026-01-10,2026-02-10)                          | Ana,Bia
+            """)
+    void instantAcceptsOffsetAndWholeDays(final String search, final String expected) throws Exception {
+        assertEquals(List.of(expected.split(",")), names(search));
+    }
+
+    /** Sem offset, o valor esta' no fuso do servidor. */
+    @Test
+    void instantWithoutOffsetUsesTheServerZone() throws Exception {
+        final String local = LocalDateTime.ofInstant(Instant.parse("2026-02-10T12:00:00Z"), ZoneId.systemDefault())
+                .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+
+        assertEquals(List.of("Bia"), names("syncedAt==" + local));
+    }
+
+    @Test
+    void offsetIsNotAcceptedOnALocalDateTime() throws Exception {
+        rejected("publishedAt>=2026-02-10T12:00:00Z");
+    }
+
+    /** Data sem hora em campo data-hora vale o dia inteiro; os registros sao ao meio-dia de 10/01, 10/02 e 10/03. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", textBlock = """
+            publishedAt>=2026-02-10                               | Bia,Caio
+            publishedAt>2026-02-10                                | Caio
+            publishedAt<2026-02-10                                | Ana
+            publishedAt<=2026-02-10                               | Ana,Bia
+            publishedAt==2026-02-10                               | Bia
+            publishedAt!=2026-02-10                               | Ana,Caio
+            publishedAt=bt=(2026-02-10,2026-02-10)                | Bia
+            publishedAt=in=(2026-01-10,2026-03-10)                | Ana,Caio
+            publishedAt=nin=(2026-01-10,2026-03-10)               | Bia
+            publishedAt=in=(2026-01-10,2026-03-10T12:00:00)       | Ana,Caio
+            publishedAt=in=(2026-01-10T12:00:00,2026-03-10)       | Ana,Caio
+            publishedAt=nin=(2026-01-10T12:00:00,2026-03-10)      | Bia
+            publishedAt=bt=(2026-01-10T12:00:00,2026-02-10)       | Ana,Bia
+            publishedAt=bt=(2026-01-10,2026-02-10T11:59:59)       | Ana
+            publishedAt==2026-02-10T12:00:00                      | Bia
+            publishedAt<=2026-02-10T11:59:59                      | Ana
+            publishedAt>2026-02-10T12:00:00                       | Caio
+            """)
+    void dateOnlyOnDateTimeMeansTheWholeDay(final String search, final String expected) throws Exception {
+        assertEquals(List.of(expected.split(",")), names(search));
     }
 }

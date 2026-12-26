@@ -51,6 +51,10 @@ public final class FileTypes {
     private static final byte[] ZIP_ENTRY = { 'P', 'K', 3, 4 };
     private static final int ZIP_SCAN_SIZE = 64 * 1024;
 
+    /** Marcas principais (bytes 8 a 11 da caixa "ftyp") de MP4 e MOV. */
+    private static final Set<String> VIDEO_BRANDS = Set.of("isom", "iso2", "iso3", "iso4", "iso5", "iso6", "iso7",
+            "iso8", "iso9", "mp41", "mp42", "mp71", "avc1", "dash", "M4V ", "M4VH", "M4VP", "MSNV", "XAVC", "qt  ");
+
     private static final int HEADER_SIZE = 16;
     private static final int NAME_MAX = 255;
 
@@ -112,8 +116,9 @@ public final class FileTypes {
             return GIF;
         if (startsWith(header, 0, ascii("RIFF")) && startsWith(header, 8, ascii("WEBP")))
             return WEBP;
-        // MP4/MOV: caixa "ftyp" logo apos o tamanho (4 bytes).
-        if (startsWith(header, 4, ascii("ftyp")))
+        // MP4/MOV: caixa "ftyp" logo apos o tamanho (4 bytes) e marca principal de video. AVIF, HEIC e M4A usam a
+        // mesma caixa.
+        if (startsWith(header, 4, ascii("ftyp")) && isVideoBrand(header))
             return MP4;
         // WebM/Matroska: cabecalho EBML.
         if (startsWith(header, 0, new byte[] { 0x1A, 0x45, (byte) 0xDF, (byte) 0xA3 }))
@@ -121,6 +126,10 @@ public final class FileTypes {
         if (startsWith(header, 0, ZIP_ENTRY))
             return officeType(header);
         return null;
+    }
+
+    private static boolean isVideoBrand(final byte[] header) {
+        return header.length >= 12 && VIDEO_BRANDS.contains(new String(header, 8, 4, StandardCharsets.US_ASCII));
     }
 
     /** Percorre os cabecalhos locais do ZIP lidos (nome da entrada no offset 30, tamanho dele no 26). */

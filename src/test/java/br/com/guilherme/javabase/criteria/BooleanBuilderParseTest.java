@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -73,9 +72,43 @@ class BooleanBuilderParseTest {
     }
 
     @Test
-    @Disabled("Defeito: as aspas internas sao escapadas e a lista vira um valor so'")
     void quotedValuesInAListStaySeparate() {
         assertEquals(java.util.List.of("a", "b"), argument("name=in=(\"a\",\"b\")"));
+    }
+
+    /** Cada linha: o filtro e os valores esperados, separados por {@code ¦}. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            name=in=("a,b","c")             | a,b¦c
+            name=nin=("a","b")              | a¦b
+            name=in=( "a" , "b" )           | a¦b
+            name=in=("a",b)                 | a¦b
+            name=in=(a,"b;c")               | a¦b;c
+            name=in=('a,b','c')             | a,b¦c
+            name=in=('say "x"',b)           | say "x"¦b
+            name=in=("say "hi" now","b")    | say "hi" now¦b
+            name=in=("TV 32"","(x)")        | TV 32"¦(x)
+            name=in=("a (12")","b")         | a (12")¦b
+            name=in=("c:\\dir","")          | c:\\dir¦
+            name=in=("a")                   | a
+            name=in="a"                     | a
+            name=bt=("a","b")               | a¦b
+            name=in=("a","b");items.name==x | a¦b
+            """)
+    void eachValueOfAListIsQuotedOnItsOwn(final String search, final String expected) {
+        final var node = BooleanBuilderParse.parseToNode(search);
+        final var first = node instanceof cz.jirutka.rsql.parser.ast.LogicalNode logical
+                ? logical.getChildren().get(0)
+                : node;
+
+        assertEquals(java.util.List.of(expected.split("¦", -1)),
+                ((cz.jirutka.rsql.parser.ast.ComparisonNode) first).getArguments());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "name=in=(\"a)", "name=in=(\"a\",\"b)", "name=in=(\"a\",)" })
+    void brokenQuotedListIsRefused(final String search) {
+        rejected(search, EnumErrorMessage.ERR_INVALID_FILTER);
     }
 
     @Test
@@ -92,22 +125,32 @@ class BooleanBuilderParseTest {
     }
 
     @Test
-    @Disabled("Defeito: listPath repassa a colecao de fora e filtra o campo no nivel errado, sem erro")
     void collectionInsideAListFiltersTheInnerField() {
         assertTrue(parse("items.parts.label==a").contains("parts"), parse("items.parts.label==a"));
     }
 
     @Test
-    @Disabled("Defeito: setPath repassa a colecao de fora e filtra o campo no nivel errado, sem erro")
     void collectionInsideASetFiltersTheInnerField() {
         assertTrue(parse("tags.extras.label==a").contains("extras"), parse("tags.extras.label==a"));
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "items.extras.label==a", "tags.parts.label==a", "parent.tags.name==a" })
-    @Disabled("Defeito: Set dentro de List, List dentro de Set e Set apos um relacionamento respondem 400")
     void mixedNestedCollectionsAreSearchable(final String search) {
         assertTrue(parse(search).contains("any("), search);
+    }
+
+    /** Cada colecao do caminho vira um {@code any} proprio, sobre a colecao de dentro. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            items.parts.label==a  | any(any(fixture.items).parts).label
+            tags.extras.label==a  | any(any(fixture.tags).extras).label
+            items.extras.label==a | any(any(fixture.items).extras).label
+            tags.parts.label==a   | any(any(fixture.tags).parts).label
+            parent.tags.name==a   | any(fixture.parent.tags).name
+            """)
+    void nestedCollectionsFilterTheInnerField(final String search, final String path) {
+        assertTrue(parse(search).contains(path), parse(search));
     }
 
     @ParameterizedTest
@@ -130,9 +173,22 @@ class BooleanBuilderParseTest {
 
     @ParameterizedTest
     @ValueSource(strings = { "doubleValue==1.5", "floatValue>1", "shortValue=in=(1,2)" })
-    @Disabled("Defeito: getValue so' converte BigDecimal, Long e Integer; nos outros o valor vira null (== vira IS NULL)")
     void otherNumberTypesCanBeFiltered(final String search) {
         assertTrue(parse(search).contains("1"), parse(search));
+    }
+
+    /** Tipo numerico sem conversao responde 400 em vez de comparar com null. */
+    @ParameterizedTest
+    @ValueSource(strings = { "bigValue==1", "bigValue>1", "bigValue=in=(1,2)", "bigValue=bt=(1,2)",
+            "shortValue==40000", "doubleValue==x" })
+    void numberThatCannotBeConvertedIsRefused(final String search) {
+        rejected(search, EnumErrorMessage.ERR_INVALID_FILTER);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "shortValue=bt=(1,5,10)", "doubleValue=bt=(1,2,3,4)", "items.name=bt=(a,b,c)" })
+    void betweenWithMoreThanTwoValuesIsRefused(final String search) {
+        rejected(search, EnumErrorMessage.ERR_INVALID_FILTER);
     }
 
     @ParameterizedTest

@@ -6,6 +6,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.EntityPath;
@@ -39,6 +40,8 @@ public class BooleanBuilderParse {
 
     private static final Set<SearchOperation> ORDERING = EnumSet.of(SearchOperation.GREATER_THAN,
             SearchOperation.GREATER_THAN_OR_EQUAL, SearchOperation.LESS_THAN, SearchOperation.LESS_THAN_OR_EQUAL);
+
+    private static final Pattern NEXT_ITEM = Pattern.compile("\\s*,");
 
     private static RSQLParser parser;
 
@@ -110,15 +113,54 @@ public class BooleanBuilderParse {
         return sb.toString();
     }
 
-    /** Tudo entre a primeira e a última aspa do trecho é literal: aspas e barras ali dentro são escapadas. */
+    /**
+     * Tudo entre a primeira e a última aspa do trecho é literal: aspas e barras ali dentro são escapadas. Na lista
+     * ({@code =in=}, {@code =nin=}, {@code =bt=}) isso vale para cada item entre aspas, separadamente.
+     */
     private static String formatClause(final String clause) {
+        for (final SearchOperation op : SearchOperation.values())
+            if (op.isMultiValue() && clause.startsWith(op.getSymbol() + "("))
+                return formatList(clause);
+
         final int first = clause.indexOf('"');
         final int last = clause.lastIndexOf('"');
         if (first == last)
             return clause;
 
-        final String value = clause.substring(first + 1, last).replace("\\", "\\\\").replace("\"", "\\\"");
-        return clause.substring(0, first + 1) + value + clause.substring(last);
+        return clause.substring(0, first + 1) + escape(clause.substring(first + 1, last)) + clause.substring(last);
+    }
+
+    private static String formatList(final String clause) {
+        int at = clause.indexOf('(') + 1;
+        final StringBuilder out = new StringBuilder(clause.substring(0, at));
+        while (at < clause.length() && clause.charAt(at) != ')') {
+            final char current = clause.charAt(at);
+            if (current != '"' && current != '\'') {
+                out.append(current);
+                at++;
+                continue;
+            }
+            final int end = current == '"' ? closingQuote(clause, at) : clause.indexOf('\'', at + 1);
+            if (end < 0)
+                break; // aspa sem par: segue como veio e o parser recusa
+            final String value = clause.substring(at + 1, end);
+            out.append(current).append(current == '"' ? escape(value) : value).append(current);
+            at = end + 1;
+        }
+        return out.append(clause.substring(at)).toString();
+    }
+
+    /** A aspa que fecha o item e' a seguida de virgula ou a ultima do trecho: as outras sao parte do valor. */
+    private static int closingQuote(final String clause, final int opening) {
+        final int last = clause.lastIndexOf('"');
+        for (int at = clause.indexOf('"', opening + 1); at >= 0; at = clause.indexOf('"', at + 1))
+            if (at == last || NEXT_ITEM.matcher(clause).region(at + 1, clause.length()).lookingAt())
+                return at;
+        return -1;
+    }
+
+    private static String escape(final String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static <E> Predicate processNode(final EntityPath<E> entityPath, final Node node) {
@@ -156,28 +198,7 @@ public class BooleanBuilderParse {
 
     private static <E> BooleanExpression proccessItem(final SpecSearchCriteria item, final EntityPath<E> entityPath) {
         try {
-            final String[] items = splitNivel(item.getKey());
-            final Field xEntityPathBase = entityPath.getClass().getField(items[0]);
-            final Object xField = xEntityPathBase.get(entityPath);
-
-            SpecSearchCriteria newItem = null;
-
-            if (items.length > 1) {
-                newItem = new SpecSearchCriteria();
-                newItem.setKey(items[1]);
-                newItem.setValue(item.getValue());
-                newItem.setOperation(item.getOperation());
-            }
-
-            if (xField instanceof EntityPathBase && newItem != null)
-                return getGenericPredicate(newItem, (EntityPathBase<?>) xField);
-            else if (xField instanceof ListPath && newItem != null)
-                return listPath(newItem, (ListPath<?, ?>) xField);
-            else if (xField instanceof SetPath && newItem != null)
-                return setPath(newItem, (SetPath<?, ?>) xField);
-            else if (xField instanceof SimpleExpression)
-                return processFilter((SimpleExpression<?>) xField, item.getOperation(), item.getValue());
-            return null;
+            return resolvePath(entityPath, item.getKey(), item);
         } catch (final NoSuchFieldException e) {
             throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FIELD_NOT_FOUND, e.getMessage());
         } catch (final IllegalAccessException e) {
@@ -192,99 +213,37 @@ public class BooleanBuilderParse {
         }
     }
 
-    public static BooleanExpression getGenericPredicate(final SpecSearchCriteria item, final EntityPath<?> entityPath) {
-        try {
-            final String[] items = splitNivel(item.getKey());
-            final Field xEntityPathBase = entityPath.getClass().getField(items[0]);
-            final Object xField = xEntityPathBase.get(entityPath);
+    /**
+     * Anda pelo caminho nivel a nivel: relacionamento segue no proprio caminho; List e Set, em qualquer nivel,
+     * passam a um {@code any()} dos elementos. {@code null} se o caminho nao leva a um campo filtravel.
+     */
+    private static BooleanExpression resolvePath(final Object owner, final String path, final SpecSearchCriteria item)
+            throws NoSuchFieldException, IllegalAccessException {
+        final String[] levels = splitNivel(path);
+        Object field = owner.getClass().getField(levels[0]).get(owner);
 
-            SpecSearchCriteria newItem = null;
+        if (levels.length == 1)
+            return field instanceof SimpleExpression<?> expression
+                    ? processFilter(expression, item.getOperation(), item.getValue())
+                    : null;
 
-            if(items.length > 1) {
-                 newItem = new SpecSearchCriteria();
-                newItem.setKey(items[1]);
-                newItem.setValue(item.getValue());
-                newItem.setOperation(item.getOperation());
-            }
-
-            if (xField instanceof EntityPathBase && newItem != null)
-                return getGenericPredicate(newItem, (EntityPathBase<?>) xField);
-            else if (xField instanceof ListPath && newItem != null)
-                return listPath(newItem, (ListPath<?, ?>) xField);
-            else if (xField instanceof SimpleExpression)
-                return processFilter((SimpleExpression<?>) xField, item.getOperation(), item.getValue());
+        if (field instanceof ListPath<?, ?> list)
+            field = list.any();
+        else if (field instanceof SetPath<?, ?> set)
+            field = set.any();
+        else if (!(field instanceof EntityPathBase))
             return null;
-        } catch (final NoSuchFieldException e) {
-            throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FIELD_NOT_FOUND, e.getMessage());
-        } catch (final IllegalAccessException e) {
-            throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FILTER_PROCESSING_FAILED,
-                    String.format("Illegal access: %s", e.getMessage()));
-        } catch (final IllegalArgumentException e) {
-            throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FILTER_PROCESSING_FAILED,
-                    String.format("Illegal argument: %s", e.getMessage()));
-        } catch (final SecurityException e) {
-            throw new BadRequestException(ErrorSeverity.FATAL, EnumErrorMessage.ERR_FILTER_PROCESSING_FAILED,
-                    String.format("Security exception: %s", e.getMessage()));
-        }
-    }
-
-    private static BooleanExpression listPath(final SpecSearchCriteria item, final ListPath<?, ?> xField) throws NoSuchFieldException, IllegalAccessException {
-        final String[] lowLevel = splitNivel(item.getKey());
-
-        final SimpleExpression<?> origin = xField.any();
-        final Field nField = origin.getClass().getField(lowLevel[0]);
-        final Object vField = nField.get(origin);
-
-        final SpecSearchCriteria newItem = new SpecSearchCriteria();
-
-        newItem.setKey(lowLevel[0]);
-
-        if(lowLevel.length > 1) 
-            newItem.setKey(lowLevel[1]);
-
-        newItem.setValue(item.getValue());
-        newItem.setOperation(item.getOperation());
-
-        if(vField instanceof EntityPathBase)
-            return getGenericPredicate(newItem, (EntityPathBase<?>) vField);
-        else if(vField instanceof ListPath)
-            return listPath(newItem, (ListPath<?,?>) xField);
-        else if(vField instanceof SimpleExpression)
-            return processFilter((SimpleExpression<?>) vField, item.getOperation(), item.getValue());
-        return null;
-    }
-
-    private static BooleanExpression setPath(final SpecSearchCriteria item, final SetPath<?, ?> xField) throws NoSuchFieldException, IllegalAccessException {
-        final String[] lowLevel = splitNivel(item.getKey());
-
-        final SimpleExpression<?> origin = xField.any();
-        final Field nField = origin.getClass().getField(lowLevel[0]);
-        final Object vField = nField.get(origin);
-
-        final SpecSearchCriteria newItem = new SpecSearchCriteria();
-
-        newItem.setKey(lowLevel[0]);
-
-        if(lowLevel.length > 1) 
-            newItem.setKey(lowLevel[1]);
-
-        newItem.setValue(item.getValue());
-        newItem.setOperation(item.getOperation());
-
-        if(vField instanceof EntityPathBase)
-            return getGenericPredicate(newItem, (EntityPathBase<?>) vField);
-        else if(vField instanceof SetPath)
-            return setPath(newItem, (SetPath<?,?>) xField);
-        else if(vField instanceof SimpleExpression)
-            return processFilter((SimpleExpression<?>) vField, item.getOperation(), item.getValue());
-        return null;
+        return resolvePath(field, levels[1], item);
     }
 
     /**
      * {@code null} se o operador nao serve ao tipo (vira 400 em {@code processNode}). Valor que nao converte,
-     * {@code null} numa comparacao de ordem, ou intervalo com um valor so', e' erro de quem chamou (400).
+     * {@code null} numa comparacao de ordem, ou intervalo com um valor so' ou mais de dois, e' erro de quem chamou (400).
      */
     private static BooleanExpression processFilter(final SimpleExpression<?>  expression, final SearchOperation type, final List<String> list) {
+        if (type == SearchOperation.BETWEEN && list.size() > 2)
+            throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER,
+                    "=bt= accepts at most two values");
         // Numero aceita um valor so' no intervalo (vira "maior ou igual"); os outros tipos precisam dos dois.
         if (type == SearchOperation.BETWEEN && list.size() < 2 && !(expression instanceof NumberExpression))
             throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER,

@@ -1,9 +1,14 @@
 package br.com.guilherme.javabase.criteria;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAccessor;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,6 +20,10 @@ import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.core.types.dsl.StringPath;
 import com.querydsl.core.types.dsl.TemporalExpression;
 import com.querydsl.core.types.dsl.TimePath;
+
+import br.com.guilherme.javabase.exception.BadRequestException;
+import br.com.guilherme.javabase.exception.EnumErrorMessage;
+import br.com.guilherme.javabase.exception.ErrorSeverity;
 
 public class ProcessFilter {
     ProcessFilter() {
@@ -216,53 +225,107 @@ public class ProcessFilter {
         }
     }
 
-    public static BooleanExpression dateTime(TemporalExpression<? super Comparable<?>> expression,
-            final SearchOperation type,
-            final List<String> values) {
-        final String firstItem = values.get(0);
-        if (isNull(firstItem)) {
+    /**
+     * Valor sem hora ({@code 2026-02-10}) vale o dia inteiro, decidido valor a valor; com hora, e' exato. Em campo
+     * {@code Instant} o valor pode trazer offset ou {@code Z}; sem eles (e nos dias inteiros) vale o fuso do servidor.
+     */
+    public static BooleanExpression dateTime(final TemporalExpression<? super Comparable<?>> expression,
+            final SearchOperation type, final List<String> values) {
+        final String first = values.get(0);
+        if (isNull(first)) {
             if (type == SearchOperation.EQUAL)
                 return expression.isNull();
             return type == SearchOperation.NOT_EQUAL ? expression.isNotNull() : null;
         }
 
-        boolean onlyDate = false;
-
-        if (!firstItem.contains("T"))
-            onlyDate = true;
-
-        final LocalDateTime value1 = convertDate(firstItem, onlyDate);
-
         switch (type) {
             case GREATER_THAN_OR_EQUAL:
-                return expression.goe(value1);
+                return atOrAfter(expression, first);
             case GREATER_THAN:
-                return expression.gt(value1);
+                return after(expression, first);
             case LESS_THAN_OR_EQUAL:
-                return expression.loe(value1);
+                return atOrBefore(expression, first);
             case LESS_THAN:
-                return expression.lt(value1);
-            case NOT_EQUAL:
-                if (value1 == null)
-                    return expression.isNotNull();
-                else
-                    return expression.ne(value1);
+                return before(expression, first);
             case EQUAL:
-                if (value1 == null)
-                    return expression.isNull();
-                else
-                    return expression.eq(value1);
+                return same(expression, first);
+            case NOT_EQUAL:
+                return different(expression, first);
             case BETWEEN:
-                String secondItem = values.size() == 1 ? null : values.get(1);
-                final LocalDateTime value2 = convertDate(secondItem, !secondItem.contains("T"));
-                return expression.between(value1, value2);
+                return atOrAfter(expression, first).and(atOrBefore(expression, values.get(1)));
             case IN:
-                return expression.in(getDateTime(values, onlyDate));
+                return values.stream().map(value -> same(expression, value)).reduce(BooleanExpression::or)
+                        .orElseThrow();
             case NOT_IN:
-                return expression.notIn(getDateTime(values, onlyDate));
+                return values.stream().map(value -> different(expression, value)).reduce(BooleanExpression::and)
+                        .orElseThrow();
             default:
                 return null;
         }
+    }
+
+    private static BooleanExpression atOrAfter(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return expression.goe(isDateOnly(value) ? startOfDay(expression, value) : moment(expression, value));
+    }
+
+    private static BooleanExpression after(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return isDateOnly(value) ? expression.goe(startOfNextDay(expression, value))
+                : expression.gt(moment(expression, value));
+    }
+
+    private static BooleanExpression before(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return expression.lt(isDateOnly(value) ? startOfDay(expression, value) : moment(expression, value));
+    }
+
+    private static BooleanExpression atOrBefore(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return isDateOnly(value) ? expression.lt(startOfNextDay(expression, value))
+                : expression.loe(moment(expression, value));
+    }
+
+    private static BooleanExpression same(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return isDateOnly(value) ? atOrAfter(expression, value).and(atOrBefore(expression, value))
+                : expression.eq(moment(expression, value));
+    }
+
+    private static BooleanExpression different(final TemporalExpression<? super Comparable<?>> expression,
+            final String value) {
+        return isDateOnly(value) ? before(expression, value).or(after(expression, value))
+                : expression.ne(moment(expression, value));
+    }
+
+    private static boolean isDateOnly(final String value) {
+        return !value.contains("T");
+    }
+
+    /** O valor com hora, no tipo do campo. */
+    private static Comparable<?> moment(final TemporalExpression<?> expression, final String value) {
+        if (!Instant.class.equals(expression.getType()))
+            return LocalDateTime.parse(value);
+        final TemporalAccessor parsed = DateTimeFormatter.ISO_DATE_TIME.parseBest(value, ZonedDateTime::from,
+                LocalDateTime::from);
+        return parsed instanceof ZonedDateTime zoned ? zoned.toInstant() : toInstant((LocalDateTime) parsed);
+    }
+
+    private static Comparable<?> startOfDay(final TemporalExpression<?> expression, final String date) {
+        return midnight(expression, LocalDate.parse(date));
+    }
+
+    private static Comparable<?> startOfNextDay(final TemporalExpression<?> expression, final String date) {
+        return midnight(expression, LocalDate.parse(date).plusDays(1));
+    }
+
+    private static Comparable<?> midnight(final TemporalExpression<?> expression, final LocalDate date) {
+        final LocalDateTime start = date.atStartOfDay();
+        return Instant.class.equals(expression.getType()) ? toInstant(start) : start;
+    }
+
+    private static Instant toInstant(final LocalDateTime value) {
+        return value.atZone(ZoneId.systemDefault()).toInstant();
     }
 
     public static boolean isNull(final String value) {
@@ -283,30 +346,25 @@ public class ProcessFilter {
         return returnList;
     }
 
-    public static List<LocalDateTime> getDateTime(final List<String> values, final Boolean onlyDate) {
-        final List<LocalDateTime> returnList = new ArrayList<>();
-        for (final String val : values)
-            returnList.add(convertDate(val, onlyDate));
-        return returnList;
-    }
-
-    public static LocalDateTime convertDate(final String item, final boolean onlyDate) {
-        if (onlyDate)
-            return LocalDate.parse(item).atStartOfDay();
-        return LocalDateTime.parse(item);
-    }
-
     private static Number getValue(final NumberExpression<?> expression, final List<String> values, final int i) {
-        Number value = null;
+        final Class<?> type = expression.getType();
+        final String value = values.get(i);
 
-        if (expression.getType().getTypeName().equals(BigDecimal.class.getName()))
-            value = new BigDecimal(values.get(i));
-        else if (expression.getType().getTypeName().equals(Long.class.getName()))
-            value = Long.parseLong(values.get(i));
-        else if (expression.getType().getTypeName().equals(Integer.class.getName()))
-            value = Integer.parseInt(values.get(i));
-
-        return value;
+        if (BigDecimal.class.equals(type))
+            return new BigDecimal(value);
+        if (Long.class.equals(type))
+            return Long.parseLong(value);
+        if (Integer.class.equals(type))
+            return Integer.parseInt(value);
+        if (Double.class.equals(type))
+            return Double.parseDouble(value);
+        if (Float.class.equals(type))
+            return Float.parseFloat(value);
+        if (Short.class.equals(type))
+            return Short.parseShort(value);
+        // Devolver null transformaria "==" em "IS NULL".
+        throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_INVALID_FILTER,
+                "number type " + type.getSimpleName() + " cannot be filtered");
     }
 
     private static List<Number> getValues(final NumberExpression<?> expression, final List<String> values) {
