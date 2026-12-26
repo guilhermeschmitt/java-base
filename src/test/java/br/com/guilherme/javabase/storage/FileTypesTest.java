@@ -18,7 +18,6 @@ import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -125,10 +124,22 @@ class FileTypesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "avif", "heic", "M4A " })
-    @Disabled("Defeito: qualquer caixa ftyp vira video/mp4, inclusive imagem AVIF/HEIC e audio M4A")
+    @ValueSource(strings = { "avif", "avis", "heic", "heix", "mif1", "M4A ", "M4B ", "crx ", "3gp4", "\0\0\0\0" })
     void otherIsoMediaIsNotAVideo(final String brand) {
         assertEquals(Optional.empty(), detect(bytes("\0\0\0\u0018ftyp" + brand + "\0\0\0\0"), Set.of(FileTypes.MP4)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "isom", "iso2", "iso4", "iso5", "iso6", "mp41", "mp42", "avc1", "dash", "M4V ", "MSNV",
+            "XAVC", "qt  " })
+    void mp4AndMovBrandsAreVideo(final String brand) {
+        assertEquals(Optional.of(FileTypes.MP4),
+                detect(bytes("\0\0\0\u0018ftyp" + brand + "\0\0\0\0"), Set.of(FileTypes.MP4)));
+    }
+
+    @Test
+    void ftypCutBeforeTheBrandIsRefused() {
+        assertEquals(Optional.empty(), detect(bytes("\0\0\0\u0018ftypis"), ALL));
     }
 
     @ParameterizedTest
