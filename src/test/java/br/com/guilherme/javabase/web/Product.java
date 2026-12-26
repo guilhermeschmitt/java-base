@@ -1,8 +1,10 @@
 package br.com.guilherme.javabase.web;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 import br.com.guilherme.javabase.criteria.Searchable;
 import br.com.guilherme.javabase.domain.ClientBaseId;
@@ -19,7 +21,8 @@ import lombok.Setter;
 @Setter
 @Entity
 @Table(uniqueConstraints = @UniqueConstraint(columnNames = { "client_id", "name" }))
-@Searchable({ "name", "category", "quantity", "price", "releasedOn", "publishedAt", "featured", "status" })
+@Searchable({ "name", "category", "quantity", "price", "releasedOn", "publishedAt", "opensAt",
+        "syncedAt", "featured", "status" })
 public class Product extends ClientBaseId {
 
     private String name;
@@ -33,6 +36,10 @@ public class Product extends ClientBaseId {
     private LocalDate releasedOn;
 
     private LocalDateTime publishedAt;
+
+    private LocalTime opensAt;
+
+    private Instant syncedAt;
 
     private Boolean featured;
 

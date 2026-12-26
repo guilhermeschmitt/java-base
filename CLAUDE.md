@@ -28,8 +28,9 @@ O CI (`.github/workflows/ci.yml`) roda `mvn clean install` em `push` e `pull_req
 
 JUnit 5, Surefire padrão: classes `*Test` (o sufixo `IT` não é executado). `mvn clean install` roda tudo e exige o Docker ligado; `-DskipTests` ainda compila os testes e gera o test-jar (o Dockerfile dos serviços passa por aí), `-Dmaven.test.skip=true` não gera e quebra o build de teste dos consumidores.
 
-- Unitário: sem Spring e sem container (ex.: `security/DepartmentScopeTest`).
-- Integração web: estende `test/IntegrationTest` (ex.: `web/JwtSecurityWebTest`, sobre a aplicação mínima `web/TestApplication`). Há um teste por assunto: `AuthenticationWebTest`, `TenantIsolationWebTest`, `GenericCrudWebTest`, `SearchOperatorsWebTest`, `SearchableFieldsWebTest`; `Product` é a entidade completa (validator, papéis, `/unique`). Os testes da própria biblioteca usam `spring.cache.type=simple`.
+- Unitário: sem Spring e sem container (ex.: `security/DepartmentScopeTest`, `criteria/BooleanBuilderParseTest`, `storage/FileTypesTest`, `storage/LocalFileStorageTest`).
+- Teste com `@Disabled("Defeito: ...")` documenta um defeito conhecido: a correção começa reativando o teste.
+- Integração web: estende `test/IntegrationTest` (ex.: `web/JwtSecurityWebTest`, sobre a aplicação mínima `web/TestApplication`). Há um teste por assunto: `AuthenticationWebTest`, `TenantIsolationWebTest`, `GenericCrudWebTest`, `SearchOperatorsWebTest`, `SearchMatrixWebTest` (cada operador em cada tipo de campo), `SearchableFieldsWebTest`; `Product` é a entidade completa (validator, papéis, `/unique`). Os testes da própria biblioteca usam `spring.cache.type=simple`.
 
 ### Suporte publicado para os consumidores (test-jar)
 
@@ -99,7 +100,7 @@ Read scope per user: `getDispatcher().setCurrentFilter(...)` restricts the listi
 
 ### RSQL-style filtering (`?search=`)
 
-List endpoints accept a `search` query param parsed by `BooleanBuilderParse`/`ProcessFilter` (using `cz.jirutka.rsql:rsql-parser`) into a QueryDSL `BooleanBuilder` against the entity's generated `Q`-class. Supported operators are defined in `SearchOperation` (`==`, `!=`, `>=`, `>`, `<=`, `<`, `=lk=`, `=ctn=`, `=in=`, `=nin=`, `=bt=`, `=sw=`, `=ew=`), and nested-property paths (e.g. `client.id==3`) are supported via dot notation. The `active==true` filter described above is injected through this same parser. A criterion is never silently dropped: the answer is 400 (`ERR_INVALID_FILTER`) for an operator the field type does not support, a relationship or collection compared directly (`owner==1`; use `owner.id`), a value that does not convert to a number or date/time (a boolean reads anything but `true` as false), `null` in `>`, `>=`, `<`, `<=`, and `=bt=` with a single value on a non-numeric field. Supported per type:
+List endpoints accept a `search` query param parsed by `BooleanBuilderParse`/`ProcessFilter` (using `cz.jirutka.rsql:rsql-parser`) into a QueryDSL `BooleanBuilder` against the entity's generated `Q`-class. Supported operators are defined in `SearchOperation` (`==`, `!=`, `>=`, `>`, `<=`, `<`, `=lk=`, `=ctn=`, `=in=`, `=nin=`, `=bt=`, `=sw=`, `=ew=`), and nested-property paths (e.g. `client.id==3`) are supported via dot notation. Between the first and last double quote of a value, quotes and backslashes are literal, so the client sends the text unescaped (a value that mixes a quote with an operator symbol is still rejected). The `active==true` filter described above is injected through this same parser. A criterion is never silently dropped: the answer is 400 (`ERR_INVALID_FILTER`) for an operator the field type does not support, a relationship or collection compared directly (`owner==1`; use `owner.id`), a value that does not convert to a number or date/time (a boolean reads anything but `true` as false), `null` in `>`, `>=`, `<`, `<=`, and `=bt=` with a single value on a non-numeric field. Supported per type:
 
 | Type | Operators |
 |---|---|
