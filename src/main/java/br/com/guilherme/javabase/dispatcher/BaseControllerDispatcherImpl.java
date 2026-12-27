@@ -33,6 +33,7 @@ import br.com.guilherme.javabase.exception.ErrorSeverity;
 import br.com.guilherme.javabase.exception.UpdateError;
 import br.com.guilherme.javabase.service.BaseService;
 import br.com.guilherme.javabase.util.CacheHolder;
+import br.com.guilherme.javabase.util.EntityCache;
 import br.com.guilherme.javabase.util.ResponseUtil;
 import br.com.guilherme.javabase.util.SecurityUtils;
 import br.com.guilherme.javabase.validator.DtoValidator;
@@ -244,7 +245,7 @@ public class BaseControllerDispatcherImpl<D extends BaseDto<I>, U extends BaseDt
     }
 
     private String cacheKey(final I id, final Long clientId) {
-        return isClientScoped() ? clientId + ":" + id : String.valueOf(id);
+        return EntityCache.key(getEntityPath().getType(), id, clientId);
     }
 
     private void cachePut(final E ent) {
