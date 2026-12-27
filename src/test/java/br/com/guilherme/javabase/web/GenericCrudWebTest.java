@@ -185,4 +185,17 @@ class GenericCrudWebTest extends IntegrationTest {
         assertEquals(generic, onCreate.get("message").asString());
         assertEquals(generic, onUpdate.get("message").asString());
     }
+
+    @Test
+    void getByIdReflectsAWriteMadeOutsideTheCrud() throws Exception {
+        final Long id = create(unique()).get("id").asLong();
+        doGet(admin(), "/products/{id}", id).andExpect(status().isOk());
+
+        final Product product = products.findById(id).orElseThrow();
+        final String renamed = unique();
+        product.setName(renamed);
+        products.save(product);
+
+        assertEquals(renamed, body(doGet(admin(), "/products/{id}", id)).get("name").asString());
+    }
 }

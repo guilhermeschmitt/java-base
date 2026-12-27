@@ -4,9 +4,11 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
+import br.com.guilherme.javabase.util.EntityCache;
 import br.com.guilherme.javabase.util.SecurityUtils;
 import jakarta.persistence.Column;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.PostUpdate;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import lombok.AccessLevel;
@@ -95,6 +97,13 @@ public abstract class SimpleAuditory<I extends Serializable> implements BaseEnti
             auditInsert();
         else
             auditUpdate();
+    }
+
+    /** Qualquer escrita, inclusive fora do CRUD generico, tira o registro do cache de GET por id. */
+    @PostUpdate
+    public void evictCache() {
+        final Long clientId = this instanceof final ClientBaseId clientEnt ? clientEnt.getClientId() : null;
+        EntityCache.evictAfterCommit(getClass(), getId(), clientId);
     }
 
 }

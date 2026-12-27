@@ -1,6 +1,9 @@
 package br.com.guilherme.javabase.web;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
@@ -49,6 +52,34 @@ class ReadScopeWebTest extends IntegrationTest {
     @Test
     void listByIdAppliesTheValidSelectedObject() throws Exception {
         assertListByIdOnlyReturnsTheOwn("/visible-products");
+    }
+
+    @Test
+    void writesApplyTheCurrentFilter() throws Exception {
+        assertOnlyTheOwnerWrites("/own-products");
+    }
+
+    @Test
+    void writesApplyTheValidSelectedObject() throws Exception {
+        assertOnlyTheOwnerWrites("/visible-products");
+    }
+
+    private void assertOnlyTheOwnerWrites(final String url) throws Exception {
+        final long id = createdBy(userA());
+        final ProductDto changed = new ProductDto();
+        changed.setId(id);
+        changed.setName("s" + UUID.randomUUID());
+
+        doPut(userB(), url + "/{id}", changed, id).andExpect(status().isNoContent());
+        doDelete(userB(), url + "/{id}", id).andExpect(status().isNoContent());
+
+        final JsonNode untouched = body(doGet(userA(), "/products/{id}", id).andExpect(status().isOk()));
+        assertNotEquals(changed.getName(), untouched.get("name").asString());
+        assertTrue(untouched.get("active").asBoolean());
+
+        doPut(userA(), url + "/{id}", changed, id).andExpect(status().isOk());
+        doDelete(userA(), url + "/{id}", id).andExpect(status().isOk());
+        assertFalse(body(doGet(userA(), "/products/{id}", id)).get("active").asBoolean());
     }
 
     private void assertListByIdOnlyReturnsTheOwn(final String url) throws Exception {

@@ -33,6 +33,7 @@ import br.com.guilherme.javabase.exception.ErrorSeverity;
 import br.com.guilherme.javabase.exception.UpdateError;
 import br.com.guilherme.javabase.service.BaseService;
 import br.com.guilherme.javabase.util.CacheHolder;
+import br.com.guilherme.javabase.util.EntityCache;
 import br.com.guilherme.javabase.util.ResponseUtil;
 import br.com.guilherme.javabase.util.SecurityUtils;
 import br.com.guilherme.javabase.validator.DtoValidator;
@@ -118,6 +119,11 @@ public class BaseControllerDispatcherImpl<D extends BaseDto<I>, U extends BaseDt
         return visible.stream().filter(ent -> allowed.contains(ent.getId())).toList();
     }
 
+    /** Quem nao pode ver o registro tambem nao o grava nem o exclui. */
+    private boolean isInScope(final E ent) {
+        return !withinScope(List.of(ent)).isEmpty();
+    }
+
     @Override
     public ResponseEntity<D> postObject(final P dto, final Boolean response, final Boolean responseID) {
         return executeMethod(() -> {
@@ -144,7 +150,7 @@ public class BaseControllerDispatcherImpl<D extends BaseDto<I>, U extends BaseDt
 
         final E ent = service.getOne(id);
 
-        if (!getValidSelectedObject().test(ent))
+        if (!isInScope(ent))
             return ResponseUtil.noContent();
 
         if (dto.getUpdatedAt() != null && ent.getUpdatedAt() != null && dto.getUpdatedAt().isBefore(ent.getUpdatedAt()))
@@ -164,9 +170,10 @@ public class BaseControllerDispatcherImpl<D extends BaseDto<I>, U extends BaseDt
 
     @Override
     public ResponseEntity<Object> deleteObject(final I id) {
-        E ent = null;
-        if (event.containsKey(DBEventType.BEFORE_DELETE) || event.containsKey(DBEventType.AFTER_DELETE))
-            ent = service.getOne(id);
+        final E ent = service.getOne(id);
+
+        if (!isInScope(ent))
+            return ResponseUtil.noContent();
 
         if (event.containsKey(DBEventType.BEFORE_DELETE))
             event.get(DBEventType.BEFORE_DELETE).apply(ent);
@@ -244,7 +251,7 @@ public class BaseControllerDispatcherImpl<D extends BaseDto<I>, U extends BaseDt
     }
 
     private String cacheKey(final I id, final Long clientId) {
-        return isClientScoped() ? clientId + ":" + id : String.valueOf(id);
+        return EntityCache.key(getEntityPath().getType(), id, clientId);
     }
 
     private void cachePut(final E ent) {
