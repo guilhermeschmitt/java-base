@@ -163,6 +163,10 @@ public final class ReportSubject {
         public Builder field(final ReportField field) {
             requireKey(field.key());
             SqlFragments.requireTenantFilter(field.expression());
+            if (field.groupKey() != null)
+                SqlFragments.requireTenantFilter(field.groupKey());
+            if (field.groupHint() != null)
+                SqlFragments.requireTenantFilter(field.groupHint());
             if (fields.put(field.key(), field) != null)
                 throw new IllegalStateException("Duplicate field " + field.key() + " in subject " + key);
             return this;

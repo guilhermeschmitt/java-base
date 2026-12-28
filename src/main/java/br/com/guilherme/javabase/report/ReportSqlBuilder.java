@@ -58,6 +58,25 @@ final class ReportSqlBuilder {
             addValue(value, select, columns);
         for (final String key : definition.columns())
             addDetail(subject.field(key), select, columns);
+        // Depois das colunas visiveis; o id entra no GROUP BY, e o complemento e' um por id.
+        final List<ReportSql.Identity> identities = new ArrayList<>();
+        final List<Integer> grouped = new ArrayList<>();
+        for (int i = 1; i <= definition.groupBy().size(); i++)
+            grouped.add(i);
+        for (int i = 0; i < definition.groupBy().size(); i++) {
+            final ReportField field = subject.field(definition.groupBy().get(i).field());
+            if (field.groupKey() == null)
+                continue;
+            select.add("(" + field.groupKey() + ")");
+            final int key = select.size() - 1;
+            grouped.add(select.size());
+            int hint = -1;
+            if (field.groupHint() != null) {
+                select.add("MIN(CAST((" + field.groupHint() + ") AS text))");
+                hint = select.size() - 1;
+            }
+            identities.add(new ReportSql.Identity(i, key, hint));
+        }
 
         final List<String> where = new ArrayList<>();
         where.add(subject.where());
@@ -70,7 +89,8 @@ final class ReportSqlBuilder {
                 .append(" FROM ").append(subject.from()).append(" WHERE ").append(String.join(" AND ", where));
 
         if (!definition.groupBy().isEmpty())
-            sql.append(" GROUP BY ").append(positions(definition.groupBy().size()));
+            sql.append(" GROUP BY ")
+                    .append(String.join(", ", grouped.stream().map(String::valueOf).toList()));
 
         final List<String> order = new ArrayList<>();
         for (final Sort sort : definition.sort()) {
@@ -84,13 +104,13 @@ final class ReportSqlBuilder {
                 order.add(expression(subject.period()) + " DESC");
             order.add(subject.alias() + ".id");
         } else {
-            for (int i = 1; i <= definition.groupBy().size(); i++)
-                order.add(i + " ASC NULLS LAST");
+            for (final int position : grouped)
+                order.add(position + " ASC NULLS LAST");
         }
         if (!order.isEmpty())
             sql.append(" ORDER BY ").append(String.join(", ", order));
         sql.append(" LIMIT :limit");
-        return new ReportSql(sql.toString(), params, columns);
+        return new ReportSql(sql.toString(), params, columns, identities);
     }
 
     private void addGroup(final Group group, final List<String> select, final List<ReportDtos.Column> columns) {
@@ -158,10 +178,6 @@ final class ReportSqlBuilder {
     private static String expression(final ReportField field) {
         final String sql = "(" + field.expression() + ")";
         return field.withZone() ? "(" + sql + " AT TIME ZONE :zone)" : sql;
-    }
-
-    private static String positions(final int count) {
-        return count == 1 ? "1" : "1, 2";
     }
 
     private String condition(final ReportField field, final Filter filter) {

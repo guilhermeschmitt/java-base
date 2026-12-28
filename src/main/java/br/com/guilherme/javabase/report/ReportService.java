@@ -52,14 +52,16 @@ public class ReportService {
         final ZoneId zone = ZoneId.systemDefault();
         final ReportSql query = ReportSqlBuilder.build(catalog.subject(definition.subject()), definition,
                 period.from(), period.to(), user, LocalDateTime.now(zone), zone, MAX_ROWS + 1);
-        final List<List<Object>> rows;
+        List<List<Object>> rows;
         try {
             rows = repository.run(query);
         } catch (final QueryTimeoutException e) {
             throw new BadRequestException(ErrorSeverity.ERROR, EnumErrorMessage.ERR_REPORT_TIMEOUT);
         }
         final boolean truncated = rows.size() > MAX_ROWS;
-        return new ReportDtos.Result(query.columns(), truncated ? rows.subList(0, MAX_ROWS) : rows, truncated);
+        if (truncated)
+            rows = rows.subList(0, MAX_ROWS);
+        return new ReportDtos.Result(query.columns(), ReportLabels.distinguish(rows, query), truncated);
     }
 
     /** Periodo obrigatorio e em ordem. */

@@ -23,8 +23,8 @@ public class ReportRepository {
 
     List<List<Object>> run(final ReportSql query) {
         return jdbc.query(query.sql(), new MapSqlParameterSource(query.params()), (row, number) -> {
-            final List<Object> values = new ArrayList<>(query.columns().size());
-            for (int i = 1; i <= query.columns().size(); i++)
+            final List<Object> values = new ArrayList<>(query.width());
+            for (int i = 1; i <= query.width(); i++)
                 values.add(row.getObject(i));
             return values;
         });

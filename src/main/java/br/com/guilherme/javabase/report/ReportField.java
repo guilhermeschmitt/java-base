@@ -12,9 +12,12 @@ import br.com.guilherme.javabase.report.ReportDefinition.Aggregation;
  * subconsulta) - nunca vem do usuario. Os modificadores devolvem uma copia; campo nasce so' para listagem.
  *
  * @param withZone coluna com fuso ({@code TIMESTAMPTZ}): convertida para o fuso da aplicacao.
+ * @param groupKey identidade do registro (ex.: {@code "u.id"}); ver {@link #groupedBy}. Nulo = agrupa pelo valor.
+ * @param groupHint o que distingue dois registros de mesmo texto (ex.: {@code "u.email"}); nulo = mostra o id.
  */
 public record ReportField(String key, String label, ReportFieldType type, String expression, boolean canGroup,
-        boolean canFilter, Set<Aggregation> aggregations, List<Option> options, ReportUnit unit, boolean withZone) {
+        boolean canFilter, Set<Aggregation> aggregations, List<Option> options, ReportUnit unit, boolean withZone,
+        String groupKey, String groupHint) {
 
     public record Option(String value, String label) {
     }
@@ -35,6 +38,8 @@ public record ReportField(String key, String label, ReportFieldType type, String
             throw new IllegalStateException("Only date fields have a time zone: " + key);
         if (unit != null && type != ReportFieldType.NUMBER)
             throw new IllegalStateException("Only number fields have a unit: " + key);
+        if (groupKey != null && type != ReportFieldType.TEXT)
+            throw new IllegalStateException("Only text fields are grouped by a key: " + key);
     }
 
     public static ReportField text(final String key, final String label, final String expression) {
@@ -64,35 +69,55 @@ public record ReportField(String key, String label, ReportFieldType type, String
 
     private static ReportField of(final String key, final String label, final ReportFieldType type,
             final String expression) {
-        return new ReportField(key, label, type, expression, false, false, Set.of(), List.of(), null, false);
+        return new ReportField(key, label, type, expression, false, false, Set.of(), List.of(), null, false, null,
+                null);
     }
 
     public ReportField groupable() {
-        return new ReportField(key, label, type, expression, true, canFilter, aggregations, options, unit, withZone);
+        return new ReportField(key, label, type, expression, true, canFilter, aggregations, options, unit, withZone,
+                groupKey, groupHint);
     }
 
     public ReportField filterable() {
-        return new ReportField(key, label, type, expression, canGroup, true, aggregations, options, unit, withZone);
+        return new ReportField(key, label, type, expression, canGroup, true, aggregations, options, unit, withZone,
+                groupKey, groupHint);
     }
 
     public ReportField aggregations(final Aggregation... allowed) {
         return new ReportField(key, label, type, expression, canGroup, canFilter, Set.copyOf(Arrays.asList(allowed)),
-                options, unit, withZone);
+                options, unit, withZone, groupKey, groupHint);
     }
 
     public ReportField unit(final ReportUnit newUnit) {
         return new ReportField(key, label, type, expression, canGroup, canFilter, aggregations, options, newUnit,
-                withZone);
+                withZone, groupKey, groupHint);
     }
 
     public ReportField zoned() {
-        return new ReportField(key, label, type, expression, canGroup, canFilter, aggregations, options, unit, true);
+        return new ReportField(key, label, type, expression, canGroup, canFilter, aggregations, options, unit, true,
+                groupKey, groupHint);
     }
 
     public ReportField option(final String value, final String optionLabel) {
         final List<Option> all = new ArrayList<>(options);
         all.add(new Option(value, optionLabel));
-        return new ReportField(key, label, type, expression, canGroup, canFilter, aggregations, all, unit, withZone);
+        return new ReportField(key, label, type, expression, canGroup, canFilter, aggregations, all, unit, withZone,
+                groupKey, groupHint);
+    }
+
+    /**
+     * Para o texto que se repete em registros diferentes (nome de pessoa, de cadastro): agrupa tambem por
+     * {@code id}, e textos iguais de registros diferentes saem como {@code "Nome (complemento)"} ou
+     * {@code "Nome (#id)"}. So' vale no agrupamento; filtro e listagem usam o texto.
+     */
+    public ReportField groupedBy(final String id) {
+        return groupedBy(id, null);
+    }
+
+    /** @param hint trecho SQL com o complemento (um valor por {@code id}). */
+    public ReportField groupedBy(final String id, final String hint) {
+        return new ReportField(key, label, type, expression, canGroup, canFilter, aggregations, options, unit, withZone,
+                id, hint);
     }
 
     /** Uma opcao por constante do enum, com o rotulo {@code IN_PROGRESS -> "In progress"}. */

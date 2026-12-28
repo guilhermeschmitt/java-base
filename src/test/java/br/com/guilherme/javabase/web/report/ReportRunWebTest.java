@@ -83,6 +83,22 @@ class ReportRunWebTest extends ReportTestSupport {
     }
 
     @Test
+    void recordsWithTheSameNameStayInSeparateRows() throws Exception {
+        final long client = newClient();
+        final long first = category(client, "Hardware").getId();
+        final long second = category(client, "Hardware").getId();
+        final long network = category(client, "Network").getId();
+        for (final long id : new long[] { first, second, second, network }) {
+            final Ticket ticket = ticket(client, "T", "OPEN", JAN);
+            ticket.setCategoryId(id);
+            tickets.save(ticket);
+        }
+        ticket(client, "No category", "OPEN", JAN);
+        assertRows(client, countBy("category"), "[[\"Hardware (#" + first + ")\",1],[\"Hardware (#" + second
+                + ")\",2],[\"Network\",1],[null,1]]");
+    }
+
+    @Test
     void everyAggregation() throws Exception {
         final long client = scenario();
         final Map<String, Object> definition = countBy();
