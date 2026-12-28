@@ -154,6 +154,15 @@ class ReportRunWebTest extends ReportTestSupport {
     }
 
     @Test
+    void aPieIsRunLikeTheOtherCharts() throws Exception {
+        final long client = scenario();
+        final Map<String, Object> definition = countBy("status");
+        definition.put("output", "PIE");
+
+        doPost(admin(client), "/reports/run", run(definition)).andExpect(status().isOk());
+    }
+
+    @Test
     void listingAndPeriod() throws Exception {
         final long client = scenario();
         final Map<String, Object> definition = listing("title", "openedAt", "workedHours", "late");

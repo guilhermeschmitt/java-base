@@ -59,7 +59,7 @@ public record ReportDefinition(String subject, List<Group> groupBy, List<Value> 
     }
 
     public enum Output {
-        TABLE, BAR, LINE, NUMBER
+        TABLE, BAR, LINE, PIE, NUMBER
     }
 
     public enum DefaultPeriod {
