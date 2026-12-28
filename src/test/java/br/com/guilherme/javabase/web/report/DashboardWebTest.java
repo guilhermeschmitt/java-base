@@ -126,6 +126,30 @@ class DashboardWebTest extends ReportTestSupport {
     }
 
     @Test
+    void orderAndWidthAreKeptOnReopen() throws Exception {
+        final long first = report(bruno(), "First");
+        final long second = report(bruno(), "Second");
+        final long third = report(bruno(), "Third");
+        final long id = create(bruno(),
+                saving("Layout", List.of(block(first, "HALF"), block(second, "THIRD"), block(third, "FULL"))));
+        assertThat(layout(view(bruno(), id))).containsExactly(first + " HALF", second + " THIRD", third + " FULL");
+
+        doPut(bruno(), "/dashboards/{id}",
+                saving("Layout", List.of(block(third, "THIRD"), block(first, "HALF"), block(second, "FULL"))), id)
+                .andExpect(status().isOk());
+        assertThat(layout(view(bruno(), id))).containsExactly(third + " THIRD", first + " HALF", second + " FULL");
+
+        doPut(bruno(), "/dashboards/{id}", saving("Layout", List.of(block(second, null))), id)
+                .andExpect(status().isOk());
+        assertThat(layout(view(bruno(), id))).containsExactly(second + " FULL");
+    }
+
+    private static List<String> layout(final JsonNode dashboard) {
+        return dashboard.get("blocks").valueStream()
+                .map(block -> block.get("reportId").asLong() + " " + block.get("width").asString()).toList();
+    }
+
+    @Test
     void eachPersonHasOneDefault() throws Exception {
         final long first = create(bruno(), saving("A", List.of()));
         final long second = create(bruno(), saving("B", List.of()));
