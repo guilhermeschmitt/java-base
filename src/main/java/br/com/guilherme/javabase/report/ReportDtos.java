@@ -5,7 +5,9 @@ import java.util.List;
 
 import br.com.guilherme.javabase.report.ReportDefinition.Aggregation;
 import br.com.guilherme.javabase.report.ReportDefinition.Granularity;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 /** Corpos da API de relatorios (ver o contrato no CLAUDE.md). */
 public final class ReportDtos {
@@ -35,6 +37,23 @@ public final class ReportDtos {
 
     public record Column(String key, String label, ReportFieldType type, Role role, Granularity granularity,
             ReportUnit unit) {
+    }
+
+    /** Padrao: {@code key} preenchida, sem {@code id} nem dono. {@code sharedWith} so' para o dono. */
+    public record Saved(Long id, String key, String name, String description, ReportDefinition definition,
+            ReportVisibility visibility, Long ownerId, String ownerName, boolean canEdit, boolean canDelete,
+            List<Long> sharedWith, List<String> invalidFields) {
+    }
+
+    /** {@code visibility} ausente = {@code PRIVATE}. */
+    public record SavedSave(@NotBlank @Size(max = 100) String name, @Size(max = 500) String description,
+            @NotNull ReportDefinition definition, ReportVisibility visibility, List<Long> sharedWith) {
+    }
+
+    public record SavedList(List<Saved> standard, List<Saved> mine, List<Saved> shared) {
+    }
+
+    public record Person(Long id, String name) {
     }
 
     public enum Role {

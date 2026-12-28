@@ -10,8 +10,8 @@ import br.com.guilherme.javabase.report.ReportService;
 @RequestMapping("/reports")
 public class TicketReportController extends BaseReportController {
 
-    public TicketReportController(final ReportService reportService) {
-        super(reportService);
+    public TicketReportController(final ReportService reportService, final SavedReportService savedService) {
+        super(reportService, savedService);
     }
 
     @Override
