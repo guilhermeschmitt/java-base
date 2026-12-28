@@ -1,0 +1,6 @@
+package br.com.guilherme.javabase.web.report;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface TicketRepository extends JpaRepository<Ticket, Long> {
+}

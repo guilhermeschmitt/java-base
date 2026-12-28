@@ -5,3 +5,4 @@ br.com.guilherme.javabase.config.ClientFilterAutoConfiguration
 br.com.guilherme.javabase.config.CachingAutoConfiguration
 br.com.guilherme.javabase.config.SecurityAutoConfiguration
 br.com.guilherme.javabase.config.FileStorageAutoConfiguration
+br.com.guilherme.javabase.config.ReportAutoConfiguration
