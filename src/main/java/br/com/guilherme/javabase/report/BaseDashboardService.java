@@ -2,9 +2,11 @@ package br.com.guilherme.javabase.report;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +33,11 @@ public abstract class BaseDashboardService<E extends BaseDashboard> {
     }
 
     protected abstract E newDashboard();
+
+    /** Quem publica para a empresa: os mesmos que publicam relatorio; o produto que restringe isso la', aqui tambem. */
+    protected boolean canPublish(final ReportUser user) {
+        return ReportAccess.canPublish(user);
+    }
 
     @Transactional(readOnly = true)
     public DashboardDtos.Listing list() {
@@ -111,9 +118,24 @@ public abstract class BaseDashboardService<E extends BaseDashboard> {
     }
 
     private void apply(final E dashboard, final DashboardDtos.Save dto, final ReportUser user) {
+        final ReportVisibility visibility = dto.visibility() == null ? ReportVisibility.PRIVATE : dto.visibility();
+        if (visibility == ReportVisibility.COMPANY && !canPublish(user))
+            throw forbidden();
+
+        final Set<Long> people = new LinkedHashSet<>(dto.sharedWith() == null ? List.of() : dto.sharedWith());
+        people.remove(null);
+        people.remove(user.userId());
+        // Quem ja' estava continua valendo, mesmo que tenha saido da equipe.
+        final Set<Long> allowed = new LinkedHashSet<>(dashboard.getSharedWith());
+        directory.staff(user.clientId()).forEach(person -> allowed.add(person.id()));
+        if (!allowed.containsAll(people))
+            throw ReportDefinitionValidator.invalid("sharedWith has people outside the team");
+
         final List<DashboardBlock> blocks = dto.blocks().stream().map(block -> block(dashboard, block, user)).toList();
         dashboard.setName(dto.name().strip());
-        dashboard.setVisibility(ReportVisibility.PRIVATE);
+        dashboard.setVisibility(visibility);
+        dashboard.getSharedWith().retainAll(people);
+        dashboard.getSharedWith().addAll(people);
         dashboard.getBlocks().clear();
         dashboard.getBlocks().addAll(blocks);
     }
@@ -143,7 +165,17 @@ public abstract class BaseDashboardService<E extends BaseDashboard> {
                 dashboard.getOwnerId(), names(user, List.of(dashboard)).get(dashboard.getOwnerId()), owner,
                 ReportAccess.canDelete(dashboard.getOwnerId(), dashboard.getVisibility(), user),
                 dashboard.getDefaultFor().contains(user.userId()),
-                owner ? List.copyOf(dashboard.getSharedWith()) : List.of(), List.of(), blocks);
+                owner ? List.copyOf(dashboard.getSharedWith()) : List.of(), restricted(dashboard, user), blocks);
+    }
+
+    // So' o dono e' avisado, e so' quando a dashboard esta' dividida com alguem.
+    private List<String> restricted(final E dashboard, final ReportUser user) {
+        final boolean company = dashboard.getVisibility() == ReportVisibility.COMPANY;
+        if (!ReportAccess.canEdit(dashboard.getOwnerId(), user) || !company && dashboard.getSharedWith().isEmpty())
+            return List.of();
+        return reports.notSeenByAll(
+                dashboard.getBlocks().stream().map(DashboardBlock::getReportId).filter(Objects::nonNull).toList(),
+                dashboard.getVisibility(), dashboard.getSharedWith(), user);
     }
 
     private Map<Long, String> names(final ReportUser user, final List<E> dashboards) {

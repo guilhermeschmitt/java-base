@@ -23,6 +23,19 @@ final class ReportAccess {
         return canEdit(ownerId, user) || user.managesAll() && visibility == ReportVisibility.COMPANY;
     }
 
+    /**
+     * Se todos com quem uma dashboard e' dividida enxergam o relatorio de um bloco. Publicada, so' o relatorio
+     * publicado serve a todos.
+     */
+    static boolean reachesAll(final Long reportOwnerId, final ReportVisibility reportVisibility,
+            final Set<Long> reportSharedWith, final ReportVisibility dashboardVisibility,
+            final Set<Long> dashboardSharedWith) {
+        if (reportVisibility == ReportVisibility.COMPANY)
+            return true;
+        return dashboardVisibility != ReportVisibility.COMPANY && dashboardSharedWith.stream()
+                .allMatch(person -> person.equals(reportOwnerId) || reportSharedWith.contains(person));
+    }
+
     /** Publicar para a empresa e' do {@code CLIENT_ADMIN} e de quem gere algum departamento. */
     static boolean canPublish(final ReportUser user) {
         return user.manager();

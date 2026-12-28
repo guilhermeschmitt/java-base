@@ -126,6 +126,22 @@ public abstract class BaseSavedReportService<E extends BaseSavedReport> {
         return new Referenced(DashboardDtos.BlockStatus.OK, toDto(report, user, names(user, List.of(report))));
     }
 
+    /**
+     * Nomes dos relatorios (so' os que quem pede enxerga) que alguem com quem a dashboard e' dividida nao ve.
+     */
+    @Transactional(readOnly = true)
+    public List<String> notSeenByAll(final List<Long> reportIds, final ReportVisibility visibility,
+            final Set<Long> sharedWith, final ReportUser user) {
+        return reportIds.stream().distinct()
+                .map(id -> repository.findActive(id, user.clientId()).orElse(null))
+                .filter(report -> report != null
+                        && ReportAccess.canView(report.getOwnerId(), report.getVisibility(), report.getSharedWith(),
+                                user)
+                        && !ReportAccess.reachesAll(report.getOwnerId(), report.getVisibility(),
+                                report.getSharedWith(), visibility, sharedWith))
+                .map(BaseSavedReport::getName).toList();
+    }
+
     /** {@code report} so' com {@code OK}. */
     public record Referenced(DashboardDtos.BlockStatus status, ReportDtos.Saved report) {
 

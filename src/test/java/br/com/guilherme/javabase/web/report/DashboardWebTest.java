@@ -149,6 +149,93 @@ class DashboardWebTest extends ReportTestSupport {
                 .map(block -> block.get("reportId").asLong() + " " + block.get("width").asString()).toList();
     }
 
+    private static Map<String, Object> sharing(final String visibility, final List<?> blocks, final Long... people) {
+        return map("name", "Shared", "blocks", blocks, "visibility", visibility, "sharedWith", List.of(people));
+    }
+
+    @Test
+    void sharedPersonReadsWithoutChanging() throws Exception {
+        final long report = report(bruno(), "R1");
+        final long id = create(bruno(), sharing("PRIVATE", List.of(block(report, null)), 3L, 2L));
+        doGet(bruno(), "/dashboards/{id}", id).andExpect(jsonPath("$.sharedWith.length()").value(1));
+
+        doGet(carla(), "/dashboards/{id}", id).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEdit").value(false)).andExpect(jsonPath("$.canDelete").value(false))
+                .andExpect(jsonPath("$.sharedWith").isEmpty())
+                .andExpect(jsonPath("$.restrictedReports").isEmpty());
+        assertThat(list(carla()).get("shared").get(0).get("id").asLong()).isEqualTo(id);
+        doPut(carla(), "/dashboards/{id}", saving("x", List.of()), id).andExpect(status().isForbidden());
+        doDelete(carla(), "/dashboards/{id}", id).andExpect(status().isForbidden());
+
+        // Cada um marca a sua padrao.
+        doPut(carla(), "/dashboards/{id}/default", null, id).andExpect(status().isNoContent());
+        assertThat(view(carla(), id).get("isDefault").asBoolean()).isTrue();
+        assertThat(view(bruno(), id).get("isDefault").asBoolean()).isFalse();
+
+        // Quem nao esta' na lista, e outro cliente, nao sabem que existe.
+        doGet(ana(), "/dashboards/{id}", id).andExpect(status().isNotFound());
+        doGet(tokenOf(3L, newClient(), "CLIENT_USER", "CRUD", Map.of()), "/dashboards/{id}", id)
+                .andExpect(status().isNotFound());
+
+        doPut(bruno(), "/dashboards/{id}", sharing("PRIVATE", List.of()), id).andExpect(status().isOk());
+        doGet(carla(), "/dashboards/{id}", id).andExpect(status().isNotFound());
+        doPost(bruno(), "/dashboards", sharing("PRIVATE", List.of(), 99L)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void onlyWhoPublishesReportsPublishesDashboards() throws Exception {
+        doPost(bruno(), "/dashboards", sharing("COMPANY", List.of())).andExpect(status().isForbidden());
+
+        final long published = create(ana(), sharing("COMPANY", List.of()));
+        doGet(bruno(), "/dashboards/{id}", published).andExpect(status().isOk())
+                .andExpect(jsonPath("$.canEdit").value(false)).andExpect(jsonPath("$.canDelete").value(false));
+        doDelete(bruno(), "/dashboards/{id}", published).andExpect(status().isForbidden());
+        doGet(admin(newClient()), "/dashboards/{id}", published).andExpect(status().isNotFound());
+        assertThat(list(carla()).get("shared")).hasSize(1);
+    }
+
+    @Test
+    void theClientAdminDeletesPublishedDashboardsOfOthers() throws Exception {
+        final String manager = tokenOf(2L, client, "CLIENT_USER", "CRUD",
+                Map.of("departmentId", 1, "managedDepartments", List.of(1)));
+        final long published = create(manager, sharing("COMPANY", List.of()));
+        doDelete(ana(), "/dashboards/{id}", published).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void sharingDoesNotOpenTheReportsAndWarnsTheOwner() throws Exception {
+        final long hidden = report(bruno(), "Only mine");
+        final long open = report(bruno(), "With Carla");
+        doPut(bruno(), "/reports/saved/{id}",
+                map("name", "With Carla", "definition", countBy("status"), "sharedWith", List.of(3L)), open)
+                .andExpect(status().isOk());
+
+        final long id = create(bruno(), sharing("PRIVATE", List.of(block(hidden, null), block(open, null)), 3L));
+        assertThat(view(bruno(), id).get("restrictedReports").valueStream().map(JsonNode::asString).toList())
+                .containsExactly("Only mine");
+
+        final JsonNode seen = view(carla(), id);
+        assertThat(seen.get("blocks").get(0).get("status").asString()).isEqualTo("NO_ACCESS");
+        assertThat(seen.get("blocks").get(0).get("report").isNull()).isTrue();
+        assertThat(seen.toString()).doesNotContain("Only mine");
+        assertThat(seen.get("blocks").get(1).get("status").asString()).isEqualTo("OK");
+    }
+
+    @Test
+    void aDeletedReportLeavesAMissingBlockThatCanStayOrGo() throws Exception {
+        final long report = report(bruno(), "Short lived");
+        final long id = create(bruno(), saving("D", List.of(block(report, null))));
+        doDelete(bruno(), "/reports/saved/{id}", report).andExpect(status().isNoContent());
+
+        assertThat(view(bruno(), id).get("blocks").get(0).get("status").asString()).isEqualTo("MISSING");
+        doPut(bruno(), "/dashboards/{id}", saving("Renamed", List.of(block(report, "HALF"))), id)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.blocks[0].status").value("MISSING"));
+        doPost(bruno(), "/dashboards", saving("Other", List.of(block(report, null))))
+                .andExpect(status().isBadRequest());
+        doPut(bruno(), "/dashboards/{id}", saving("Renamed", List.of()), id).andExpect(status().isOk())
+                .andExpect(jsonPath("$.blocks").isEmpty());
+    }
+
     @Test
     void eachPersonHasOneDefault() throws Exception {
         final long first = create(bruno(), saving("A", List.of()));
