@@ -1,0 +1,206 @@
+package br.com.guilherme.javabase.report;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import br.com.guilherme.javabase.report.ReportDefinition.Aggregation;
+import br.com.guilherme.javabase.report.ReportDefinition.Direction;
+import br.com.guilherme.javabase.report.ReportDefinition.Filter;
+import br.com.guilherme.javabase.report.ReportDefinition.Granularity;
+import br.com.guilherme.javabase.report.ReportDefinition.Group;
+import br.com.guilherme.javabase.report.ReportDefinition.Sort;
+import br.com.guilherme.javabase.report.ReportDefinition.Value;
+
+/**
+ * Monta o SQL de uma definicao ja' validada, so' com trechos do catalogo; tudo o que veio do usuario vai como
+ * parametro. Puro: quem pede, a hora e o fuso chegam por parametro. GROUP BY e ORDER BY usam a posicao da coluna,
+ * porque um trecho com parametro repetido nao seria reconhecido como a mesma expressao.
+ */
+final class ReportSqlBuilder {
+
+    private final ReportSubject subject;
+    private final Map<String, Object> params = new HashMap<>();
+
+    private ReportSqlBuilder(final ReportSubject subject) {
+        this.subject = subject;
+    }
+
+    static ReportSql build(final ReportSubject subject, final ReportDefinition definition, final LocalDate from,
+            final LocalDate to, final ReportUser user, final LocalDateTime now, final ZoneId zone, final int limit) {
+        final ReportSqlBuilder builder = new ReportSqlBuilder(subject);
+        final Map<String, Object> params = builder.params;
+        params.put("clientId", user.clientId());
+        params.put("userId", user.userId());
+        params.put("departmentId", user.departmentId() == null ? -1L : user.departmentId());
+        // Lista vazia vira "IN ()", que o banco recusa.
+        params.put("managedDepartmentIds",
+                user.managedDepartmentIds().isEmpty() ? List.of(-1L) : user.managedDepartmentIds());
+        params.put("today", now.toLocalDate());
+        params.put("now", now);
+        params.put("zone", zone.getId());
+        params.put("periodFrom", from);
+        params.put("periodTo", to);
+        params.put("limit", limit);
+        return builder.build(definition, user);
+    }
+
+    private ReportSql build(final ReportDefinition definition, final ReportUser user) {
+        final List<String> select = new ArrayList<>();
+        final List<ReportDtos.Column> columns = new ArrayList<>();
+        for (final Group group : definition.groupBy())
+            addGroup(group, select, columns);
+        for (final Value value : definition.values())
+            addValue(value, select, columns);
+        for (final String key : definition.columns())
+            addDetail(subject.field(key), select, columns);
+
+        final List<String> where = new ArrayList<>();
+        where.add(subject.where());
+        where.add("(" + subject.visibility(user) + ")");
+        where.add("CAST(" + expression(subject.period()) + " AS date) BETWEEN :periodFrom AND :periodTo");
+        for (final Filter filter : definition.filters())
+            where.add(condition(subject.field(filter.field()), filter));
+
+        final StringBuilder sql = new StringBuilder("SELECT ").append(String.join(", ", select))
+                .append(" FROM ").append(subject.from()).append(" WHERE ").append(String.join(" AND ", where));
+
+        if (!definition.groupBy().isEmpty())
+            sql.append(" GROUP BY ").append(positions(definition.groupBy().size()));
+
+        final List<String> order = new ArrayList<>();
+        for (final Sort sort : definition.sort()) {
+            for (int i = 0; i < columns.size(); i++)
+                if (columns.get(i).key().equals(sort.key()))
+                    order.add((i + 1) + (sort.direction() == Direction.DESC ? " DESC" : " ASC") + " NULLS LAST");
+        }
+        // Desempate, para a ordem (e o corte no limite) ser sempre a mesma.
+        if (!definition.columns().isEmpty()) {
+            if (order.isEmpty())
+                order.add(expression(subject.period()) + " DESC");
+            order.add(subject.alias() + ".id");
+        } else {
+            for (int i = 1; i <= definition.groupBy().size(); i++)
+                order.add(i + " ASC NULLS LAST");
+        }
+        if (!order.isEmpty())
+            sql.append(" ORDER BY ").append(String.join(", ", order));
+        sql.append(" LIMIT :limit");
+        return new ReportSql(sql.toString(), params, columns);
+    }
+
+    private void addGroup(final Group group, final List<String> select, final List<ReportDtos.Column> columns) {
+        final ReportField field = subject.field(group.field());
+        String sql = expression(field);
+        Granularity granularity = null;
+        if (field.type().isDate()) {
+            granularity = group.granularity() == null ? Granularity.DAY : group.granularity();
+            sql = "to_char(" + sql + ", '" + switch (granularity) {
+            case DAY -> "YYYY-MM-DD";
+            case MONTH -> "YYYY-MM";
+            case YEAR -> "YYYY";
+            } + "')";
+        }
+        select.add(sql);
+        columns.add(new ReportDtos.Column(field.key(), field.label(), field.type(), ReportDtos.Role.GROUP,
+                granularity, field.unit()));
+    }
+
+    private void addValue(final Value value, final List<String> select, final List<ReportDtos.Column> columns) {
+        if (value.field() == null) {
+            select.add("COUNT(*)");
+            columns.add(new ReportDtos.Column(value.key(), "Count", ReportFieldType.NUMBER, ReportDtos.Role.VALUE,
+                    null, null));
+            return;
+        }
+        final ReportField field = subject.field(value.field());
+        final String sql = expression(field);
+        final Aggregation aggregation = value.aggregation();
+        ReportFieldType type = ReportFieldType.NUMBER;
+        if (aggregation == Aggregation.COUNT)
+            select.add("COUNT(" + sql + ")");
+        else if (aggregation == Aggregation.SUM || aggregation == Aggregation.AVG)
+            select.add("ROUND(CAST(" + aggregation + "(" + sql + ") AS numeric), 2)");
+        else {
+            type = field.type();
+            select.add(formatted(field, aggregation + "(" + sql + ")"));
+        }
+        final String prefix = switch (aggregation) {
+        case COUNT -> "Count of ";
+        case SUM -> "Sum of ";
+        case AVG -> "Average of ";
+        case MIN -> "Minimum of ";
+        case MAX -> "Maximum of ";
+        };
+        columns.add(new ReportDtos.Column(value.key(), prefix + field.label(), type, ReportDtos.Role.VALUE, null,
+                aggregation == Aggregation.COUNT ? null : field.unit()));
+    }
+
+    private void addDetail(final ReportField field, final List<String> select, final List<ReportDtos.Column> columns) {
+        select.add(formatted(field, expression(field)));
+        columns.add(new ReportDtos.Column(field.key(), field.label(), field.type(), ReportDtos.Role.DETAIL, null,
+                field.unit()));
+    }
+
+    // Datas saem como texto ISO, sem depender do fuso de quem serializa.
+    private static String formatted(final ReportField field, final String sql) {
+        return switch (field.type()) {
+        case DATE -> "to_char(" + sql + ", 'YYYY-MM-DD')";
+        case DATETIME -> "to_char(" + sql + ", 'YYYY-MM-DD\"T\"HH24:MI:SS')";
+        default -> sql;
+        };
+    }
+
+    private static String expression(final ReportField field) {
+        final String sql = "(" + field.expression() + ")";
+        return field.withZone() ? "(" + sql + " AT TIME ZONE :zone)" : sql;
+    }
+
+    private static String positions(final int count) {
+        return count == 1 ? "1" : "1, 2";
+    }
+
+    private String condition(final ReportField field, final Filter filter) {
+        final String sql = expression(field);
+        final List<String> values = filter.values();
+        return switch (filter.operator()) {
+        case IS_NULL -> sql + " IS NULL";
+        case NOT_NULL -> sql + " IS NOT NULL";
+        case EQ -> compare(field, "=", values.get(0));
+        // Sem valor tambem e' "diferente".
+        case NE -> "(" + sql + " IS NULL OR " + compare(field, "<>", values.get(0)) + ")";
+        case GT -> compare(field, ">", values.get(0));
+        case GE -> compare(field, ">=", values.get(0));
+        case LT -> compare(field, "<", values.get(0));
+        case LE -> compare(field, "<=", values.get(0));
+        case BETWEEN -> "(" + compare(field, ">=", values.get(0)) + " AND " + compare(field, "<=", values.get(1)) + ")";
+        case IN -> any(field, values);
+        case NOT_IN -> "(" + sql + " IS NULL OR NOT " + any(field, values) + ")";
+        case CONTAINS -> "strpos(lower(CAST(" + sql + " AS text)), lower(CAST("
+                + param(ReportValues.parse(field, values.get(0))) + " AS text))) > 0";
+        };
+    }
+
+    private String any(final ReportField field, final List<String> values) {
+        return "(" + String.join(" OR ", values.stream().map(value -> compare(field, "=", value)).toList()) + ")";
+    }
+
+    private String compare(final ReportField field, final String operator, final String text) {
+        final Object value = ReportValues.parse(field, text);
+        String sql = expression(field);
+        // Valor sem hora num campo data e hora vale o dia inteiro.
+        if (field.type() == ReportFieldType.DATETIME && value instanceof LocalDate)
+            sql = "CAST(" + sql + " AS date)";
+        return sql + " " + operator + " " + param(value);
+    }
+
+    private String param(final Object value) {
+        final String name = "p" + params.size();
+        params.put(name, value);
+        return ":" + name;
+    }
+}

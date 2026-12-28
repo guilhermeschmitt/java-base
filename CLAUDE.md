@@ -188,6 +188,47 @@ Uploaded files (java-flow service attachments, java-front-desk panel media) go t
 - `FileTypes.detect(bufferedStream, allowed)` detects the type from the first bytes (PDF, PNG, JPEG, GIF, WebP, MP4, WebM, and the Office DOCX/XLSX/PPTX - a ZIP whose entries live under `word/`, `xl/` or `ppt/`, read from the first 64KB only when an Office type is allowed) without consuming the stream. MP4/MOV needs a video major brand in the `ftyp` box (AVIF, HEIC, M4A and 3GP are not recognized). Each consumer passes the types it accepts; the browser's Content-Type is never trusted. `FileTypes.cleanName(raw, contentType)` gives the name to show/download: no path or control chars, at most 255 chars, and an extension that matches the detected type (added when missing).
 - Consumers delete stored files after commit (and the new file on rollback). That is their transaction logic, not the storage's.
 
+### Relatórios (`report/`)
+
+Gerador de relatórios sobre um **catálogo declarado no código** do projeto; nada é descoberto por reflexão e o usuário não manda SQL, só chaves do catálogo, operadores de lista fechada e valores (sempre parâmetros). Sem um bean `ReportCatalog`, nada é criado (`config/ReportAutoConfiguration`). Contrato da API: `../../tarefas/87-94-contrato-api.md`.
+
+**Para ligar num projeto:**
+
+1. Um bean `ReportCatalog(List<ReportSubject>, List<StandardReport>)`. Catálogo ou relatório padrão com erro derruba a inicialização.
+2. Um controller: `@RestController @RequestMapping("/api/v1/reports") class ReportController extends BaseReportController`, com `super(reportService)` no construtor e `getResourceCode()` (ex.: `"FLOW_REPORTS"`). Catálogo e execução pedem `READ_<recurso>` e só entram `CLIENT_ADMIN` e `CLIENT_USER` (`getAllowedRoles()`); sem cliente no token, 403.
+
+**Declarar um assunto** (uma linha por registro da tabela principal):
+
+```java
+ReportSubject.builder("services", "Services", "services", "s")   // chave, rótulo, tabela, alias
+    .join("service_types", "t", "s.service_type_id")              // muitos para um: LEFT JOIN t ON t.id = <fk> AND t.client_id = :clientId
+    .join("auth_users", "u", "s.requester_id")
+    .totals("w", "SELECT k.service_id, SUM(c.duration_seconds) AS seconds FROM clock_events c "
+            + "JOIN service_tasks k ON k.id = c.task_id AND k.client_id = :clientId "
+            + "WHERE c.client_id = :clientId AND c.active = TRUE GROUP BY k.service_id", "service_id", "s.id")
+    .field(ReportField.enumeration("status", "Status", "s.status").options(EnumServiceStatus.class)
+            .groupable().filterable())
+    .field(ReportField.bool("late", "Late", "s.final_deadline < :today AND s.completed_at IS NULL")
+            .groupable().filterable())
+    .field(ReportField.number("workedHours", "Worked hours", "COALESCE(w.seconds, 0) / 3600.0")
+            .filterable().aggregations(Aggregation.SUM, Aggregation.AVG).unit(ReportUnit.HOURS))
+    .field(ReportField.dateTime("registrationDate", "Registration date", "s.registration_date")
+            .groupable().filterable())
+    .period("registrationDate")                                   // obrigatório, campo de data
+    .visibility(user -> user.managesAll() ? "TRUE" : "s.requester_id = :userId")   // obrigatória
+    .build();
+```
+
+- A tabela principal precisa de `id`, `client_id` e `active` (só entram os ativos; `includeInactive()` desliga). `join` exige `id` e `client_id` na tabela ligada e mantém os inativos (o nome de um cadastro excluído continua aparecendo). `where(sql)` acrescenta uma condição fixa.
+- **Todo SQL escrito à mão** (totais, campo com subconsulta, `where`, visibilidade) precisa de `client_id = :clientId` para cada tabela depois de `FROM`/`JOIN`: o filtro automático de cliente não vale em SQL nativo. A biblioteca conta e recusa (`SqlFragments`), mas é uma rede, não dispensa o teste de isolamento. Ela não filtra `active` nas subconsultas.
+- Parâmetros disponíveis nos trechos: `:clientId`, `:userId`, `:departmentId` (-1 sem departamento), `:managedDepartmentIds` (lista para `IN`, `(-1)` quando vazia), `:today` e `:now` (no fuso da aplicação), `:zone`.
+- A visibilidade recebe um `ReportUser` (`managesAll` = `CLIENT_ADMIN`, `manager`, `managedDepartmentIds`, `departmentId`, `userId`).
+- Campo nasce só para listagem (`columns`); `groupable()`, `filterable()` e `aggregations(...)` liberam o resto (`SUM`/`AVG` só número; `MIN`/`MAX` número e data; `COUNT(*)` vale sempre). Coluna `TIMESTAMPTZ` precisa de `zoned()`, para agrupar e filtrar no fuso da aplicação.
+
+**Regras da execução:** período obrigatório (pontas inclusivas), no máximo 5.000 linhas (`truncated`) e 30 s (`app.reports.timeout`; estourou, 400). `NE` e `NOT_IN` incluem as linhas sem valor; `CONTAINS` ignora maiúsculas; num campo data e hora, valor sem hora vale o dia inteiro. `SUM` e `AVG` saem com 2 casas; datas saem como texto ISO; data agrupada sem `granularity` é por dia. No CSV (vírgula, UTF-8 com BOM) o enum sai com o rótulo, texto que começa com `= + - @` ganha um apóstrofo, e o corte é avisado no cabeçalho `X-Report-Truncated`.
+
+Testes: `report/ReportDeclarationTest` e `web/report/` (assunto de exemplo sobre `Ticket`).
+
 ### Adding a new entity in a consumer project
 
 A `@ManyToMany` towards an entity with the client filter (`ClientBaseId`) must be a `Set`: with a `List`, Hibernate fails when updating.

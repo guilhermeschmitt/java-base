@@ -46,6 +46,8 @@ public enum EnumErrorMessage {
     ERR_CURRENT_PASSWORD_INCORRECT("err.current.password.incorrect"),
     ERR_INSUFFICIENT_ROLE("err.insufficient.role"),
     ERR_USER_ON_VACATION("err.user.on.vacation"),
+    ERR_INVALID_REPORT("err.invalid.report"),
+    ERR_REPORT_TIMEOUT("err.report.timeout"),
     ERR_UNEXPECTED("err.unexpected");
 
     private static final String BUNDLE_BASE_NAME = "br.com.guilherme.javabase.exception.error-messages";
