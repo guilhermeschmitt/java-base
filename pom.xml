@@ -21,6 +21,7 @@
         <rsql-parser.version>2.1.0</rsql-parser.version>
         <jjwt.version>0.12.6</jjwt.version>
         <springdoc.version>3.1.1</springdoc.version>
+        <poi.version>5.5.1</poi.version>
     </properties>
 
     <!--
@@ -154,6 +155,13 @@
             <groupId>cz.jirutka.rsql</groupId>
             <artifactId>rsql-parser</artifactId>
             <version>${rsql-parser.version}</version>
+        </dependency>
+
+        <!-- Planilha (.xlsx) dos relatorios (report/ReportXlsx). -->
+        <dependency>
+            <groupId>org.apache.poi</groupId>
+            <artifactId>poi-ooxml</artifactId>
+            <version>${poi.version}</version>
         </dependency>
 
         <dependency>

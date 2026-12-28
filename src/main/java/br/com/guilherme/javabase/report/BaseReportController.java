@@ -29,6 +29,9 @@ public abstract class BaseReportController {
 
     private static final Set<String> CLIENT_ROLES = Set.of("CLIENT_ADMIN", "CLIENT_USER");
 
+    private static final MediaType XLSX = MediaType
+            .parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
     private @Autowired AccessGuard accessGuard;
 
     private final ReportService reportService;
@@ -72,6 +75,18 @@ public abstract class BaseReportController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"report.csv\"")
                 .header("X-Report-Truncated", String.valueOf(result.truncated()))
                 .body(csv.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** O mesmo resultado em planilha: {@code .xlsx} com as celulas tipadas. */
+    @PostMapping("/run/xlsx")
+    public ResponseEntity<byte[]> runXlsx(@RequestBody @Valid final ReportDtos.RunRequest request) {
+        final ReportDtos.Result result = execute(request);
+        final byte[] xlsx = ReportXlsx.write(reportService.reportCatalog().subject(request.definition().subject()),
+                result);
+        return ResponseEntity.ok().contentType(XLSX)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"report.xlsx\"")
+                .header("X-Report-Truncated", String.valueOf(result.truncated()))
+                .body(xlsx);
     }
 
     @GetMapping("/saved")

@@ -22,6 +22,12 @@ public record ReportField(String key, String label, ReportFieldType type, String
     public record Option(String value, String label) {
     }
 
+    /** Rotulo de um valor de enum; o proprio valor se nao estiver nas opcoes. */
+    String optionLabel(final String value) {
+        return options.stream().filter(option -> option.value().equals(value)).map(Option::label).findFirst()
+                .orElse(value);
+    }
+
     public ReportField {
         aggregations = Set.copyOf(aggregations);
         options = List.copyOf(options);
