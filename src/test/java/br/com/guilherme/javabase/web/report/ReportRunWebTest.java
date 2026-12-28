@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -14,6 +15,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -310,6 +316,7 @@ class ReportRunWebTest extends ReportTestSupport {
             doGet(token, "/reports/catalog").andExpect(status().isForbidden());
             doPost(token, "/reports/run", request).andExpect(status().isForbidden());
             doPost(token, "/reports/run/csv", request).andExpect(status().isForbidden());
+            doPost(token, "/reports/run/xlsx", request).andExpect(status().isForbidden());
         }
         doPost(token(3L, null, "CLIENT_ADMIN", Map.of("permissions", Map.of("TICKET_REPORTS", "R"))), "/reports/run",
                 request).andExpect(status().isForbidden());
@@ -328,6 +335,55 @@ class ReportRunWebTest extends ReportTestSupport {
         assertThat(result.get("truncated").asBoolean()).isTrue();
         doPost(admin(client), "/reports/run/csv", run(listing("title")))
                 .andExpect(header().string("X-Report-Truncated", "true"));
+        try (Workbook workbook = xlsx(client, listing("title"))) {
+            assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(5000);
+        }
+    }
+
+    @Test
+    void xlsxHasTypedCellsAndNeverFormulas() throws Exception {
+        final long client = newClient();
+        final Ticket ticket = ticket(client, "=HYPERLINK(\"x\")", "DONE", JAN);
+        ticket.setCost(new BigDecimal("-5"));
+        ticket.setUrgent(false);
+        tickets.save(ticket);
+        ticket(client, "plain", "OPEN", JAN.minusDays(1));
+
+        try (Workbook workbook = xlsx(client, listing("title", "status", "cost", "urgent", "openedAt"))) {
+            final Sheet sheet = workbook.getSheetAt(0);
+            assertThat(sheet.getRow(0).getCell(1).getStringCellValue()).isEqualTo("Status");
+            final org.apache.poi.ss.usermodel.Row row = sheet.getRow(1);
+            assertThat(row.getCell(0).getCellType()).isEqualTo(CellType.STRING);
+            assertThat(row.getCell(0).getStringCellValue()).isEqualTo("=HYPERLINK(\"x\")");
+            assertThat(row.getCell(0).getCellStyle().getQuotePrefixed()).isTrue();
+            assertThat(row.getCell(1).getStringCellValue()).isEqualTo("Done");
+            assertThat(row.getCell(2).getNumericCellValue()).isEqualTo(-5.0);
+            assertThat(row.getCell(3).getStringCellValue()).isEqualTo("No");
+            assertThat(DateUtil.isCellDateFormatted(row.getCell(4))).isTrue();
+            assertThat(row.getCell(4).getLocalDateTimeCellValue()).isEqualTo(JAN);
+            // Sem valor: celula vazia.
+            assertThat(sheet.getRow(2).getCell(2)).isNull();
+        }
+
+        final Map<String, Object> byMonth = countBy();
+        byMonth.put("groupBy", List.of(group("openedAt", "MONTH")));
+        final Map<String, Object> byYear = countBy();
+        byYear.put("groupBy", List.of(group("openedAt", "YEAR")));
+        try (Workbook months = xlsx(client, byMonth); Workbook years = xlsx(client, byYear)) {
+            final org.apache.poi.ss.usermodel.Row month = months.getSheetAt(0).getRow(1);
+            assertThat(month.getCell(0).getLocalDateTimeCellValue().toLocalDate())
+                    .isEqualTo(JAN.toLocalDate().withDayOfMonth(1));
+            assertThat(month.getCell(1).getCellType()).isEqualTo(CellType.NUMERIC);
+            assertThat(years.getSheetAt(0).getRow(1).getCell(0).getNumericCellValue()).isEqualTo(JAN.getYear());
+        }
+    }
+
+    private Workbook xlsx(final long client, final Map<String, Object> definition) throws Exception {
+        final byte[] file = doPost(admin(client), "/reports/run/xlsx", run(definition)).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andReturn().getResponse().getContentAsByteArray();
+        return new XSSFWorkbook(new ByteArrayInputStream(file));
     }
 
     @Test

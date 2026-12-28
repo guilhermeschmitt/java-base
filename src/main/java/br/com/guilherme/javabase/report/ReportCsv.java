@@ -34,9 +34,7 @@ final class ReportCsv {
             return value.toString();
         String text = value.toString();
         if (column.type() == ReportFieldType.ENUM)
-            text = subject.field(column.key()).options().stream()
-                    .filter(option -> option.value().equals(value.toString())).map(ReportField.Option::label)
-                    .findFirst().orElse(text);
+            text = subject.field(column.key()).optionLabel(text);
         return text(text);
     }
 
