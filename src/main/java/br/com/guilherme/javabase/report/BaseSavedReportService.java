@@ -107,6 +107,31 @@ public abstract class BaseSavedReportService<E extends BaseSavedReport> {
         return copy(source.name(), source.description(), objectMapper.writeValueAsString(source.definition()), user);
     }
 
+    /**
+     * O relatorio de um bloco de dashboard, para quem pede. Publico (e nao final) porque a chamada passa pelo proxy
+     * do projeto.
+     */
+    @Transactional(readOnly = true)
+    public Referenced resolve(final Long reportId, final String reportKey, final ReportUser user) {
+        if (reportKey != null) {
+            final StandardReport standard = catalog.standard(reportKey);
+            return standard == null ? Referenced.MISSING
+                    : new Referenced(DashboardDtos.BlockStatus.OK, toDto(standard));
+        }
+        final E report = repository.findActive(reportId, user.clientId()).orElse(null);
+        if (report == null)
+            return Referenced.MISSING;
+        if (!ReportAccess.canView(report.getOwnerId(), report.getVisibility(), report.getSharedWith(), user))
+            return new Referenced(DashboardDtos.BlockStatus.NO_ACCESS, null);
+        return new Referenced(DashboardDtos.BlockStatus.OK, toDto(report, user, names(user, List.of(report))));
+    }
+
+    /** {@code report} so' com {@code OK}. */
+    public record Referenced(DashboardDtos.BlockStatus status, ReportDtos.Saved report) {
+
+        static final Referenced MISSING = new Referenced(DashboardDtos.BlockStatus.MISSING, null);
+    }
+
     /** A equipe do cliente, sem quem pede. */
     @Transactional(readOnly = true)
     public List<ReportDtos.Person> shareOptions() {
