@@ -13,6 +13,8 @@ import br.com.guilherme.javabase.report.ReportDefinition.Direction;
 import br.com.guilherme.javabase.report.ReportDefinition.Filter;
 import br.com.guilherme.javabase.report.ReportDefinition.Granularity;
 import br.com.guilherme.javabase.report.ReportDefinition.Group;
+import br.com.guilherme.javabase.report.ReportDefinition.Having;
+import br.com.guilherme.javabase.report.ReportDefinition.Operator;
 import br.com.guilherme.javabase.report.ReportDefinition.Sort;
 import br.com.guilherme.javabase.report.ReportDefinition.Value;
 
@@ -91,6 +93,9 @@ final class ReportSqlBuilder {
         if (!definition.groupBy().isEmpty())
             sql.append(" GROUP BY ")
                     .append(String.join(", ", grouped.stream().map(String::valueOf).toList()));
+        if (!definition.having().isEmpty())
+            sql.append(" HAVING ").append(String.join(" AND ",
+                    definition.having().stream().map(having -> condition(definition.values(), having)).toList()));
 
         final List<String> order = new ArrayList<>();
         for (final Sort sort : definition.sort()) {
@@ -132,23 +137,19 @@ final class ReportSqlBuilder {
 
     private void addValue(final Value value, final List<String> select, final List<ReportDtos.Column> columns) {
         if (value.field() == null) {
-            select.add("COUNT(*)");
+            select.add(aggregate(value));
             columns.add(new ReportDtos.Column(value.key(), "Count", ReportFieldType.NUMBER, ReportDtos.Role.VALUE,
                     null, null));
             return;
         }
         final ReportField field = subject.field(value.field());
-        final String sql = expression(field);
         final Aggregation aggregation = value.aggregation();
         ReportFieldType type = ReportFieldType.NUMBER;
-        if (aggregation == Aggregation.COUNT)
-            select.add("COUNT(" + sql + ")");
-        else if (aggregation == Aggregation.SUM || aggregation == Aggregation.AVG)
-            select.add("ROUND(CAST(" + aggregation + "(" + sql + ") AS numeric), 2)");
-        else {
+        if (aggregation == Aggregation.MIN || aggregation == Aggregation.MAX) {
             type = field.type();
-            select.add(formatted(field, aggregation + "(" + sql + ")"));
-        }
+            select.add(formatted(field, aggregate(value)));
+        } else
+            select.add(aggregate(value));
         final String prefix = switch (aggregation) {
         case COUNT -> "Count of ";
         case SUM -> "Sum of ";
@@ -158,6 +159,17 @@ final class ReportSqlBuilder {
         };
         columns.add(new ReportDtos.Column(value.key(), prefix + field.label(), type, ReportDtos.Role.VALUE, null,
                 aggregation == Aggregation.COUNT ? null : field.unit()));
+    }
+
+    // A mesma expressao no SELECT e no HAVING, para o filtro comparar o que aparece no resultado.
+    private String aggregate(final Value value) {
+        if (value.field() == null)
+            return "COUNT(*)";
+        final String sql = value.aggregation() + "(" + expression(subject.field(value.field())) + ")";
+        return switch (value.aggregation()) {
+        case SUM, AVG -> "ROUND(CAST(" + sql + " AS numeric), 2)";
+        case COUNT, MIN, MAX -> sql;
+        };
     }
 
     private void addDetail(final ReportField field, final List<String> select, final List<ReportDtos.Column> columns) {
@@ -178,6 +190,46 @@ final class ReportSqlBuilder {
     private static String expression(final ReportField field) {
         final String sql = "(" + field.expression() + ")";
         return field.withZone() ? "(" + sql + " AT TIME ZONE :zone)" : sql;
+    }
+
+    private String condition(final List<Value> values, final Having having) {
+        final Value value = values.stream().filter(v -> v.key().equals(having.key())).findFirst().orElseThrow();
+        final ReportField field = ReportValues.resultField(subject, value);
+        final String sql = aggregate(value);
+        final List<String> texts = having.values();
+        final Operator operator = having.operator();
+        return switch (operator) {
+        case EQ, GT, GE, LT, LE -> compare(field, sql, symbol(operator), texts.get(0));
+        // Grupo sem valor tambem e' "diferente".
+        case NE -> "(" + sql + " IS NULL OR " + compare(field, sql, symbol(operator), texts.get(0)) + ")";
+        case BETWEEN -> "(" + compare(field, sql, ">=", texts.get(0)) + " AND "
+                + compare(field, sql, "<=", texts.get(1)) + ")";
+        case IN, NOT_IN, CONTAINS, IS_NULL, NOT_NULL ->
+            throw new IllegalStateException("Operator not allowed in a result filter: " + operator);
+        };
+    }
+
+    private static String symbol(final Operator operator) {
+        return switch (operator) {
+        case EQ -> "=";
+        case NE -> "<>";
+        case GT -> ">";
+        case GE -> ">=";
+        case LT -> "<";
+        case LE -> "<=";
+        default -> throw new IllegalStateException("Not a comparison: " + operator);
+        };
+    }
+
+    // O resultado mostra a data sem hora e a data e hora sem fracao de segundo: compara-se o mesmo.
+    private String compare(final ReportField field, final String sql, final String operator, final String text) {
+        final Object value = ReportValues.parse(field, text);
+        final String shown = switch (field.type()) {
+        case DATE -> "CAST(" + sql + " AS date)";
+        case DATETIME -> value instanceof LocalDate ? "CAST(" + sql + " AS date)" : "date_trunc('second', " + sql + ")";
+        default -> sql;
+        };
+        return shown + " " + operator + " " + param(value);
     }
 
     private String condition(final ReportField field, final Filter filter) {

@@ -12,6 +12,7 @@ import br.com.guilherme.javabase.exception.ErrorSeverity;
 import br.com.guilherme.javabase.report.ReportDefinition.Aggregation;
 import br.com.guilherme.javabase.report.ReportDefinition.Filter;
 import br.com.guilherme.javabase.report.ReportDefinition.Group;
+import br.com.guilherme.javabase.report.ReportDefinition.Having;
 import br.com.guilherme.javabase.report.ReportDefinition.Operator;
 import br.com.guilherme.javabase.report.ReportDefinition.Output;
 import br.com.guilherme.javabase.report.ReportDefinition.Value;
@@ -24,6 +25,7 @@ public final class ReportDefinitionValidator {
     private static final int MAX_COLUMNS = 30;
     private static final int MAX_FILTERS = 20;
     private static final int MAX_LIST = 1000;
+    private static final int MAX_HAVING = 10;
 
     private ReportDefinitionValidator() {
     }
@@ -95,6 +97,12 @@ public final class ReportDefinitionValidator {
         }
         for (final Filter filter : definition.filters())
             checkFilter(subject, filter, run, errors);
+        if (!definition.having().isEmpty() && definition.groupBy().isEmpty())
+            errors.add("result filters need grouping");
+        if (definition.having().size() > MAX_HAVING)
+            errors.add("at most " + MAX_HAVING + " result filters");
+        for (final Having having : definition.having())
+            checkHaving(subject, definition.values(), having, run, errors);
 
         final Set<String> sorted = new HashSet<>();
         definition.sort().forEach(sort -> {
@@ -150,28 +158,59 @@ public final class ReportDefinitionValidator {
         }
         if (operator == Operator.IS_NULL || operator == Operator.NOT_NULL)
             return;
+        checkValues(field, field.key(), operator, filter.values(), filter.askOnRun(), run, errors);
+    }
+
+    private static void checkHaving(final ReportSubject subject, final List<Value> values, final Having having,
+            final boolean run, final List<String> errors) {
+        final Value value = values.stream().filter(v -> v.key().equals(having.key())).findFirst().orElse(null);
+        if (value == null) {
+            errors.add("unknown result filter: " + having.key());
+            return;
+        }
+        final Operator operator = having.operator();
+        if (operator == null || !comparison(operator)) {
+            errors.add("operator not allowed for " + having.key() + ": " + operator);
+            return;
+        }
+        final ReportField field = ReportValues.resultField(subject, value);
+        // Sem campo, o proprio valor ja' foi recusado.
+        if (field != null)
+            checkValues(field, value.key(), operator, having.values(), having.askOnRun(), run, errors);
+    }
+
+    private static void checkValues(final ReportField field, final String key, final Operator operator,
+            final List<String> values, final boolean askOnRun, final boolean run, final List<String> errors) {
         // Salvo sem valor, a perguntar na hora.
-        if (filter.values().isEmpty() && filter.askOnRun() && !run)
+        if (values.isEmpty() && askOnRun && !run)
             return;
 
-        final int size = filter.values().size();
+        final int size = values.size();
         final boolean count = switch (operator) {
         case BETWEEN -> size == 2;
         case IN, NOT_IN -> size >= 1 && size <= MAX_LIST;
         default -> size == 1;
         };
         if (!count) {
-            errors.add("wrong number of values for " + field.key());
+            errors.add("wrong number of values for " + key);
             return;
         }
-        for (final String text : filter.values()) {
+        for (final String text : values) {
             try {
                 ReportValues.parse(field, text);
             } catch (final IllegalArgumentException e) {
-                errors.add("invalid value for " + field.key());
+                errors.add("invalid value for " + key);
                 return;
             }
         }
+    }
+
+    /** Os operadores que comparam um resultado agregado. */
+    private static boolean comparison(final Operator operator) {
+        return switch (operator) {
+        case EQ, NE, GT, GE, LT, LE, BETWEEN -> true;
+        case IN, NOT_IN, CONTAINS, IS_NULL, NOT_NULL -> false;
+        };
     }
 
     private static boolean allowed(final ReportFieldType type, final Operator operator) {

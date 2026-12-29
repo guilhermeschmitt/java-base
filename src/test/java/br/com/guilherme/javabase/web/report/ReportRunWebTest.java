@@ -323,6 +323,138 @@ class ReportRunWebTest extends ReportTestSupport {
         doGet(null, "/reports/catalog").andExpect(status().isUnauthorized());
     }
 
+    @SafeVarargs
+    private static Map<String, Object> withHaving(final String group, final Map<String, Object> value,
+            final Map<String, Object>... having) {
+        final Map<String, Object> definition = countBy(group);
+        definition.put("values", List.of(value));
+        definition.put("having", List.of(having));
+        return definition;
+    }
+
+    @Test
+    void filtersByTheResult() throws Exception {
+        final long client = scenario();
+        final Map<String, Object> count = value("COUNT", null);
+        final String hardware = "[[\"Hardware\",2]]";
+        final String none = "[[null,1]]";
+        assertRows(client, withHaving("category", count, having("COUNT", "GT", "1")), hardware);
+        assertRows(client, withHaving("category", count, having("COUNT", "GE", "2")), hardware);
+        assertRows(client, withHaving("category", count, having("COUNT", "EQ", "1")), none);
+        assertRows(client, withHaving("category", count, having("COUNT", "NE", "2")), none);
+        assertRows(client, withHaving("category", count, having("COUNT", "LT", "2")), none);
+        assertRows(client, withHaving("category", count, having("COUNT", "LE", "1")), none);
+        assertRows(client, withHaving("category", count, having("COUNT", "BETWEEN", "2", "3")), hardware);
+        // Somam-se com "E", inclusive na mesma chave.
+        assertRows(client, withHaving("category", count, having("COUNT", "GT", "0"), having("COUNT", "LT", "2")),
+                none);
+        assertRows(client, withHaving("category", count, having("COUNT", "GT", "2")), "[]");
+
+        assertRows(client, withHaving("category", value("AVG", "cost"), having("AVG:cost", "EQ", "20")),
+                "[[\"Hardware\",20.00]]");
+        // Sem valor tambem e' "diferente".
+        assertRows(client, withHaving("category", value("SUM", "cost"), having("SUM:cost", "NE", "40")),
+                "[[null,null]]");
+        assertRows(client, withHaving("category", value("MAX", "cost"), having("MAX:cost", "GT", "29")),
+                "[[\"Hardware\",30.00]]");
+        assertRows(client, withHaving("category", value("SUM", "workedHours"),
+                having("SUM:workedHours", "BETWEEN", "1.5", "2")), "[[\"Hardware\",1.50]]");
+        assertRows(client, withHaving("category", value("MIN", "dueDate"), having("MIN:dueDate", "LT", "2026-03-01")),
+                "[[\"Hardware\",\"2026-02-01\"]]");
+        assertRows(client, withHaving("category", value("MAX", "dueDate"),
+                having("MAX:dueDate", "BETWEEN", "2026-04-01", "2026-04-30")), "[[\"Hardware\",\"2026-04-01\"]]");
+
+        // Junto com o filtro de linhas, que vale antes de agrupar.
+        final Map<String, Object> filtered = withHaving("category", count, having("COUNT", "GT", "1"));
+        filtered.put("filters", List.of(filter("status", "EQ", "OPEN")));
+        assertRows(client, filtered, "[]");
+    }
+
+    @Test
+    void comparesWhatTheResultShows() throws Exception {
+        final long client = newClient();
+        for (final String cost : new String[] { "1", "1", "2" }) {
+            final Ticket ticket = ticket(client, "T", "OPEN", JAN);
+            ticket.setCost(new BigDecimal(cost));
+            tickets.save(ticket);
+        }
+        // 1,333... aparece como 1.33.
+        assertRows(client, withHaving("status", value("AVG", "cost"), having("AVG:cost", "EQ", "1.33")),
+                "[[\"OPEN\",1.33]]");
+
+        // Data e hora com fuso: no fuso da aplicacao, sem a fracao de segundo que o resultado nao mostra.
+        final LocalDateTime closed = LocalDateTime.of(2026, 1, 31, 23, 30, 15);
+        final Ticket done = ticket(client, "D", "DONE", JAN);
+        done.setClosedAt(closed.plusNanos(123_456_000).atZone(ZoneId.systemDefault()).toInstant());
+        tickets.save(done);
+        final String expected = "[[\"DONE\",\"2026-01-31T23:30:15\"]]";
+        final Map<String, Object> max = value("MAX", "closedAt");
+        for (final Map<String, Object> condition : List.of(
+                having("MAX:closedAt", "EQ", "2026-01-31T23:30:15"), having("MAX:closedAt", "EQ", "2026-01-31"),
+                having("MAX:closedAt", "LE", "2026-01-31"),
+                having("MAX:closedAt", "BETWEEN", "2026-01-31", "2026-01-31")))
+            assertRows(client, withHaving("status", max, condition), expected);
+        assertRows(client, withHaving("status", max, having("MAX:closedAt", "GT", "2026-01-31")), "[]");
+    }
+
+    @Test
+    void resultFilterDoesNotCountOtherClients() throws Exception {
+        final long client = newClient();
+        final long other = newClient();
+        final Ticket mine = ticket(client, "mine", "OPEN", JAN);
+        work(client, mine, 60);
+        work(other, mine, 600);
+        ticket(other, "theirs", "OPEN", JAN);
+        ticket(other, "theirs too", "OPEN", JAN);
+
+        assertRows(client, withHaving("status", value("COUNT", null), having("COUNT", "GT", "1")), "[]");
+        assertRows(client, withHaving("status", value("SUM", "workedHours"), having("SUM:workedHours", "GT", "1")),
+                "[]");
+        assertRows(other, withHaving("status", value("COUNT", null), having("COUNT", "GT", "1")),
+                "[[\"OPEN\",2]]");
+    }
+
+    @Test
+    void rejectsInvalidResultFilters() throws Exception {
+        final String token = admin(newClient());
+        final Map<String, Object> ok = having("COUNT", "GT", "1");
+        final Map<String, Object> noGroup = countBy();
+        noGroup.put("having", List.of(ok));
+        final Map<String, Object> listing = listing("title");
+        listing.put("having", List.of(ok));
+        final Map<String, Object> asked = countBy("status");
+        asked.put("having", List.of(map("key", "COUNT", "operator", "GT", "values", List.of(), "askOnRun", true)));
+        final Map<String, Object> tooMany = countBy("status");
+        tooMany.put("having", java.util.Collections.nCopies(11, ok));
+        final Map<String, Object> count = value("COUNT", null);
+
+        for (final Map<String, Object> definition : List.of(noGroup, listing, asked, tooMany,
+                withHaving("status", count, having("SUM:cost", "GT", "1")),
+                withHaving("status", count, having("COUNT(*) > 0 OR TRUE", "GT", "1")),
+                withHaving("status", count, having("COUNT", "IN", "1")),
+                withHaving("status", count, having("COUNT", "IS_NULL")),
+                withHaving("status", count, having("COUNT", "LIKE", "1")),
+                withHaving("status", count, having("COUNT", "GT", "1 OR 1=1")),
+                withHaving("status", count, having("COUNT", "BETWEEN", "1")),
+                withHaving("status", count, having("COUNT", "GT"))))
+            doPost(token, "/reports/run", run(definition)).andExpect(status().isBadRequest());
+        assertThat(body(doPost(token, "/reports/run", run(noGroup))).get("message").asString())
+                .contains("result filters need grouping");
+    }
+
+    @Test
+    void exportsFollowTheResultFilter() throws Exception {
+        final long client = scenario();
+        final Map<String, Object> definition = withHaving("category", value("COUNT", null),
+                having("COUNT", "GT", "1"));
+        assertThat(doPost(admin(client), "/reports/run/csv", run(definition)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8))
+                .isEqualTo("\uFEFFCategory,Count\r\nHardware,2\r\n");
+        try (Workbook workbook = xlsx(client, definition)) {
+            assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(1);
+        }
+    }
+
     @Test
     void cutsAtTheRowLimit() throws Exception {
         final long client = newClient();
