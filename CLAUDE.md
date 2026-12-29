@@ -190,7 +190,7 @@ Uploaded files (java-flow service attachments, java-front-desk panel media) go t
 
 ### Relatórios (`report/`)
 
-Gerador de relatórios sobre um **catálogo declarado no código** do projeto; nada é descoberto por reflexão e o usuário não manda SQL, só chaves do catálogo, operadores de lista fechada e valores (sempre parâmetros). Sem um bean `ReportCatalog`, nada é criado (`config/ReportAutoConfiguration`). Contrato da API: `../../tarefas/87-94-contrato-api.md`.
+Gerador de relatórios sobre um **catálogo declarado no código** do projeto; nada é descoberto por reflexão e o usuário não manda SQL, só chaves do catálogo, operadores de lista fechada e valores (sempre parâmetros). Sem um bean `ReportCatalog`, nada é criado (`config/ReportAutoConfiguration`). Contrato da API: `../../tarefas/87-94-contrato-api.md` (filtro pelo resultado: `110-113-contrato-api.md`).
 
 **Para ligar num projeto:**
 
@@ -274,6 +274,8 @@ ReportSubject.builder("services", "Services", "services", "s")   // chave, rótu
 - Campo nasce só para listagem (`columns`); `groupable()`, `filterable()` e `aggregations(...)` liberam o resto (`SUM`/`AVG` só número; `MIN`/`MAX` número e data; `COUNT(*)` vale sempre). Coluna `TIMESTAMPTZ` precisa de `zoned()`, para agrupar e filtrar no fuso da aplicação.
 
 **Homônimos:** campo de texto cujo valor se repete em registros diferentes (pessoa, cadastro) leva `groupedBy("u.id", "u.email")` (o complemento é opcional). O agrupamento passa a ser também pelo id, e textos iguais de registros diferentes saem como `Ana (ana@x.com)` ou `Ana (#12)`; sem isso as linhas se somam. O sufixo só aparece quando há repetição no resultado. Filtro e listagem continuam pelo texto.
+
+**Filtro pelo resultado (`having`):** condições sobre os `values` (`COUNT`, `AVG:cost`...), só com `groupBy`, no máximo 10, somadas com "E"; vira `HAVING`, antes do limite de linhas. Operadores de comparação e `BETWEEN`; compara o que aparece no resultado (`SUM`/`AVG` com 2 casas, data e hora sem fração de segundo), e `NE` inclui o grupo sem valor. O construtor de `ReportDefinition` sem `having` continua valendo.
 
 **Regras da execução:** período obrigatório (pontas inclusivas), no máximo 5.000 linhas (`truncated`) e 30 s (`app.reports.timeout`; estourou, 400). `NE` e `NOT_IN` incluem as linhas sem valor; `CONTAINS` ignora maiúsculas; num campo data e hora, valor sem hora vale o dia inteiro. `SUM` e `AVG` saem com 2 casas; datas saem como texto ISO; data agrupada sem `granularity` é por dia. No CSV (vírgula, UTF-8 com BOM) o enum sai com o rótulo, texto que começa com `= + - @` ganha um apóstrofo, e o corte é avisado no cabeçalho `X-Report-Truncated`. `POST /run/xlsx` (`ReportXlsx`, Apache POI) entrega o mesmo em planilha, com números e datas em células tipadas, enum com o rótulo e texto sempre como texto (com `quotePrefix` no que começa como fórmula).
 

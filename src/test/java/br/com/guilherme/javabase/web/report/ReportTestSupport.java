@@ -85,6 +85,10 @@ abstract class ReportTestSupport extends IntegrationTest {
         return map("field", field, "operator", operator, "values", Arrays.asList(values));
     }
 
+    protected static Map<String, Object> having(final String key, final String operator, final String... values) {
+        return map("key", key, "operator", operator, "values", Arrays.asList(values));
+    }
+
     /** Contagem simples, para o teste alterar o que interessa. */
     protected static Map<String, Object> countBy(final String... groups) {
         final List<Map<String, Object>> groupBy = new ArrayList<>();

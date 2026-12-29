@@ -78,6 +78,35 @@ class SavedReportWebTest extends ReportTestSupport {
     }
 
     @Test
+    void resultFilterIsSavedAndReadBack() throws Exception {
+        final Map<String, Object> definition = countBy("status");
+        definition.put("having", List.of(having("COUNT", "GT", "10"),
+                map("key", "COUNT", "operator", "LT", "values", List.of(), "askOnRun", true)));
+        final long id = create(bruno(), map("name", "Big", "definition", definition));
+        doGet(bruno(), "/reports/saved/{id}", id).andExpect(jsonPath("$.definition.having[0].key").value("COUNT"))
+                .andExpect(jsonPath("$.definition.having[0].operator").value("GT"))
+                .andExpect(jsonPath("$.definition.having[0].values[0]").value("10"))
+                .andExpect(jsonPath("$.definition.having[1].askOnRun").value(true))
+                .andExpect(jsonPath("$.invalidFields").isEmpty());
+
+        final Map<String, Object> wrong = countBy();
+        wrong.put("having", List.of(having("COUNT", "GT", "10")));
+        doPost(bruno(), "/reports/saved", map("name", "Wrong", "definition", wrong))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void reportSavedBeforeTheResultFilterStillOpens() throws Exception {
+        final long id = create(bruno(), saving("Old", "PRIVATE"));
+        final SavedReport report = reports.findById(id).orElseThrow();
+        report.setDefinition("{\"subject\":\"tickets\",\"groupBy\":[{\"field\":\"status\"}],"
+                + "\"values\":[{\"aggregation\":\"COUNT\"}],\"output\":\"TABLE\"}");
+        reports.save(report);
+        doGet(bruno(), "/reports/saved/{id}", id).andExpect(status().isOk())
+                .andExpect(jsonPath("$.definition.having").isEmpty());
+    }
+
+    @Test
     void sharedPersonReadsAndClonesButDoesNotChange() throws Exception {
         final long id = create(bruno(), saving("Shared", "PRIVATE", 3L, 2L));
         doGet(bruno(), "/reports/saved/{id}", id).andExpect(jsonPath("$.sharedWith[0]").value(3))

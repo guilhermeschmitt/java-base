@@ -6,6 +6,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.regex.Pattern;
 
+import br.com.guilherme.javabase.report.ReportDefinition.Aggregation;
+import br.com.guilherme.javabase.report.ReportDefinition.Value;
+
 /** Converte o texto de um filtro no valor que vai como parametro da consulta. */
 final class ReportValues {
 
@@ -13,6 +16,16 @@ final class ReportValues {
     private static final int MAX_TEXT = 255;
 
     private ReportValues() {
+    }
+
+    /**
+     * O tipo com que um resultado agregado e' comparado: {@code MIN} e {@code MAX} seguem o campo, o resto e'
+     * numero. Nulo se o campo nao esta' no assunto.
+     */
+    static ReportField resultField(final ReportSubject subject, final Value value) {
+        if (value.aggregation() == Aggregation.MIN || value.aggregation() == Aggregation.MAX)
+            return subject.field(value.field());
+        return ReportField.number(value.key(), value.key(), "NULL");
     }
 
     /**

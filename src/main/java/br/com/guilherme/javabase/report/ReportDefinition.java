@@ -8,7 +8,7 @@ import java.util.Objects;
  * valores em texto. Listas ausentes viram vazias; quem confere o resto e' o {@link ReportDefinitionValidator}.
  */
 public record ReportDefinition(String subject, List<Group> groupBy, List<Value> values, List<String> columns,
-        List<Filter> filters, List<Sort> sort, Output output, DefaultPeriod defaultPeriod) {
+        List<Filter> filters, List<Sort> sort, Output output, DefaultPeriod defaultPeriod, List<Having> having) {
 
     public ReportDefinition {
         groupBy = copy(groupBy);
@@ -16,6 +16,14 @@ public record ReportDefinition(String subject, List<Group> groupBy, List<Value> 
         columns = copy(columns);
         filters = copy(filters);
         sort = copy(sort);
+        having = copy(having);
+    }
+
+    /** Sem filtro pelo resultado. */
+    public ReportDefinition(final String subject, final List<Group> groupBy, final List<Value> values,
+            final List<String> columns, final List<Filter> filters, final List<Sort> sort, final Output output,
+            final DefaultPeriod defaultPeriod) {
+        this(subject, groupBy, values, columns, filters, sort, output, defaultPeriod, null);
     }
 
     public record Group(String field, Granularity granularity) {
@@ -39,6 +47,15 @@ public record ReportDefinition(String subject, List<Group> groupBy, List<Value> 
         public Filter {
             values = copy(values);
             // Ausente no JSON = false.
+            askOnRun = Boolean.TRUE.equals(askOnRun);
+        }
+    }
+
+    /** Filtro pelo resultado, depois de agrupar; {@code key} e' a {@link Value#key()} de um dos valores. */
+    public record Having(String key, Operator operator, List<String> values, Boolean askOnRun) {
+
+        public Having {
+            values = copy(values);
             askOnRun = Boolean.TRUE.equals(askOnRun);
         }
     }
